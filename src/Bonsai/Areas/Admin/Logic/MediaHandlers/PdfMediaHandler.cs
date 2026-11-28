@@ -28,7 +28,7 @@ public class PdfMediaHandler: IMediaHandler
     public async Task<Image> ExtractThumbnailAsync(string path, string mime)
     {
         var thumbPath = Path.Combine(_env.WebRootPath, "assets", "img", "pdf-thumb.png");
-        return await Image.LoadAsync(thumbPath);
+        return await MediaHandlerHelper.LoadImageAsync(thumbPath);
     }
 
     /// <summary>

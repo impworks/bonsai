@@ -81,7 +81,7 @@ public class MediaEncoderJob: JobBase<Guid>
 
         _logger.Information("Thumbnail extraction completed.");
 
-        using var img = await Image.LoadAsync(screenPath, token);
+        using var img = await MediaHandlerHelper.LoadImageAsync(screenPath, token);
         await MediaHandlerHelper.CreateThumbnailsAsync(screenPath, img, token);
 
         File.Delete(screenPath);
