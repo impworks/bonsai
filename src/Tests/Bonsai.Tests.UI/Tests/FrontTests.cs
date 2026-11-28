@@ -149,8 +149,7 @@ public class FrontTests(UiAssemblyFixture fixture) : UiTestBase(fixture)
         await Expect(tree.Locator(".tree-error")).ToBeHiddenAsync();
     }
 
-    [Fact(Skip = "BUG: the tree page (Areas/Front/Views/Tree/TreeLayout.cshtml) does not render the JsLocalization partial, "
-                 + "so common.js (global-media-popup.js) throws 'TypeError: Cannot read properties of undefined (reading Js_MediaPopup_Close)' on load.")]
+    [Fact]
     public async Task Tree_page_has_no_script_errors()
     {
         ExternalTools.Require(ExternalTools.Dot);
