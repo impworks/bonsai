@@ -146,7 +146,7 @@ public class FuzzyDateTests
         Assert.Equal(expected, FuzzyDate.Parse(raw).ReadableDate);
     }
 
-    [Theory(Skip = "BUG: FuzzyDate.ReadableYear swaps the year/decade formats (FuzzyDate.cs:102), so a plain year renders as '2020-s' and a decade as '1990'")]
+    [Theory]
     [InlineData("2020.??.??", "2020")]
     [InlineData("199?.??.??", "1990-s")]
     public void ReadableDate_year_only(string raw, string expected)

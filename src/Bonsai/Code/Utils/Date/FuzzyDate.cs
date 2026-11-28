@@ -99,7 +99,7 @@ public partial struct FuzzyDate: IEquatable<FuzzyDate>, IComparable<FuzzyDate>
     /// <summary>
     /// Readable year component of the date.
     /// </summary>
-    public string ReadableYear => Year == null ? null : string.Format(IsDecade ? Texts.FuzzyDate_YearFormat : Texts.FuzzyDate_DecadeFormat, Year);
+    public string ReadableYear => Year == null ? null : string.Format(IsDecade ? Texts.FuzzyDate_DecadeFormat : Texts.FuzzyDate_YearFormat, Year);
 
     /// <summary>
     /// Returns the day and month if specified (for anniversaries).
