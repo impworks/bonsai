@@ -244,7 +244,7 @@ public class RelationsManagerServiceTests
         Assert.Contains(ex.Errors, x => x.Value.StartsWith(string.Format(Texts.Admin_Validation_Page_MarriageExceedsLifetime, "")));
     }
 
-    [Fact(Skip = "BUG: ValidatorCore.CheckWeddings (ValidatorCore.cs:90-97) only compares the marriage end with the death date, so an open-ended marriage that starts after a spouse died is accepted")]
+    [Fact]
     public async Task Create_rejects_an_open_marriage_starting_after_death()
     {
         await using var ts = await TestServices.CreateAsync();

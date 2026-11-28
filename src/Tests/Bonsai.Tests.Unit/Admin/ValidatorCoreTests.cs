@@ -181,6 +181,33 @@ public class ValidatorCoreTests
     }
 
     [Fact]
+    public async Task Existing_open_marriage_after_death_blocks_only_the_involved_pages()
+    {
+        var b = await RelationContextBuilder.CreateAsync();
+
+        // pre-existing data: an open-ended marriage that starts after the husband died
+        var husband = b.Person("Husband", true, "1900.01.01", "1950.01.01");
+        var wife = b.Person("Wife", false, "1910.01.01");
+        b.Relation(husband, RelationType.Spouse, wife, "1960.01.01-");
+
+        var other = b.Person("Other", true, "1930.01.01");
+        var otherFriend = b.Person("Friend", false, "1932.01.01");
+        b.Relation(other, RelationType.Friend, otherFriend);
+
+        // saving an unrelated page or relation is not blocked by it
+        Assert.Empty(Validate(b, other).Errors);
+        Assert.Empty(Validate(b, other, otherFriend).Errors);
+
+        // saving one of the involved pages reports it
+        foreach (var involved in new[] { husband, wife })
+        {
+            var error = Assert.Single(Validate(b, involved).Errors);
+            Assert.StartsWith(string.Format(Texts.Admin_Validation_Page_MarriageExceedsLifetime, ""), error.Message);
+            Assert.Equal([husband], error.PageIds);
+        }
+    }
+
+    [Fact]
     public async Task Parent_loop_is_found_for_updated_pages()
     {
         var b = await RelationContextBuilder.CreateAsync();

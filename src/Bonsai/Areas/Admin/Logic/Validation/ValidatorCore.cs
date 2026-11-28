@@ -32,7 +32,7 @@ public class ValidatorCore
     public void Validate(RelationContext context, Guid[] updatedPageIds = null)
     {
         CheckLifespans(context);
-        CheckWeddings(context);
+        CheckWeddings(context, updatedPageIds);
         CheckParents(context);
         CheckParentLifespans(context);
 
@@ -71,7 +71,7 @@ public class ValidatorCore
     /// <summary>
     /// Checks the context for inconsistent wedding information.
     /// </summary>
-    private void CheckWeddings(RelationContext context)
+    private void CheckWeddings(RelationContext context, Guid[] updatedPageIds)
     {
         foreach (var rel in context.Relations.Values.SelectMany(x => x))
         {
@@ -81,6 +81,10 @@ public class ValidatorCore
             var first = context.Pages[rel.SourceId];
             var second = context.Pages[rel.DestinationId];
 
+            // the start-after-death check was added later: existing data may violate it,
+            // so it is only applied to the pages being edited to avoid blocking unrelated edits
+            var checkStart = updatedPageIds == null || updatedPageIds.Contains(first.Id) || updatedPageIds.Contains(second.Id);
+
             if (first.BirthDate >= second.DeathDate)
                 Error(string.Format(Texts.Admin_Validation_Page_SpouseLifetimesNoOverlap, first.BirthDate.Value.ReadableDate, second.DeathDate.Value.ReadableDate), first.Id, second.Id);
 
@@ -89,10 +93,10 @@ public class ValidatorCore
 
             if (rel.Duration is FuzzyRange dur)
             {
-                if(dur.RangeStart < first.BirthDate || dur.RangeEnd > first.DeathDate)
+                if(dur.RangeStart < first.BirthDate || dur.RangeEnd > first.DeathDate || (checkStart && dur.RangeStart > first.DeathDate))
                     Error(string.Format(Texts.Admin_Validation_Page_MarriageExceedsLifetime, new FuzzyRange(first.BirthDate, first.DeathDate).ReadableRange), first.Id);
 
-                if(dur.RangeStart < second.BirthDate || dur.RangeEnd > second.DeathDate)
+                if(dur.RangeStart < second.BirthDate || dur.RangeEnd > second.DeathDate || (checkStart && dur.RangeStart > second.DeathDate))
                     Error(string.Format(Texts.Admin_Validation_Page_MarriageExceedsLifetime, new FuzzyRange(second.BirthDate, second.DeathDate).ReadableRange), second.Id);
             }
         }
