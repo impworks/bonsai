@@ -1,4 +1,5 @@
 using Bonsai.Data;
+using Bonsai.Data.Models;
 using Bonsai.Data.Utils;
 using Bonsai.Tests.Common;
 using Bonsai.Tests.Integration.Infrastructure;
@@ -129,6 +130,66 @@ public class MigrationTests(PostgresFixture pg)
             await AppDbContextHelper.UpdateDatabaseAsync(db);
             Assert.Equal(1, await db.DynamicConfig.CountAsync(TestContext.Current.CancellationToken));
             Assert.Equal(Enum.GetValues<Bonsai.Data.Models.UserRole>().Length, await db.Roles.CountAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    [Trait("Requires", "docker")]
+    public async Task Unknown_gender_cached_as_female_is_reset_on_PostgreSQL()
+    {
+        var conn = await pg.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        await AssertUnknownGenderFixedAsync(() => DbFactory.CreatePostgres(conn));
+    }
+
+    [Fact]
+    public async Task Unknown_gender_cached_as_female_is_reset_on_SQLite()
+    {
+        await using var conn = new SqliteConnection(TestDatabase.InMemoryConnectionString);
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await AssertUnknownGenderFixedAsync(() => new AppDbContext(TestDatabase.CreateOptions(conn)));
+    }
+
+    /// <summary>
+    /// Older versions cached a missing Bio.Gender fact as Gender = false: the data migration must reset it to null
+    /// and keep explicit genders and unparseable facts as they are.
+    /// </summary>
+    private static async Task AssertUnknownGenderFixedAsync(Func<AppDbContext> createDb)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Guid unknown, female, male, pet, broken;
+
+        await using (var db = createDb())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20260714183147_OAuthKeys", ct);
+
+            var data = new TestData(db);
+            unknown = data.Person("Unknown Gender").Id;
+            female = data.Person("Female Gender", isMale: false).Id;
+            male = data.Person("Male Gender", isMale: true).Id;
+            pet = data.Page(PageType.Pet, "Pet").Id;
+            var brokenPage = data.Person("Broken Facts");
+            broken = brokenPage.Id;
+            await data.SaveAsync();
+
+            // the data as written by the old MapLivingBeingOverview
+            await db.LivingBeingOverviews
+                    .Where(x => x.PageId == unknown || x.PageId == female || x.PageId == pet || x.PageId == broken)
+                    .ExecuteUpdateAsync(x => x.SetProperty(o => o.Gender, false), ct);
+            await db.Pages
+                    .Where(x => x.Id == broken)
+                    .ExecuteUpdateAsync(x => x.SetProperty(p => p.Facts, "{ not json"), ct);
+        }
+
+        await using (var db = createDb())
+        {
+            await AppDbContextHelper.UpdateDatabaseAsync(db);
+
+            var genders = await db.LivingBeingOverviews.AsNoTracking().ToDictionaryAsync(x => x.PageId, x => x.Gender, ct);
+            Assert.Null(genders[unknown]);
+            Assert.Null(genders[pet]);
+            Assert.False(genders[female]);
+            Assert.True(genders[male]);
+            Assert.False(genders[broken]);
         }
     }
 

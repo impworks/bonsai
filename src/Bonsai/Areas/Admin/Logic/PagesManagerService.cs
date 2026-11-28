@@ -639,7 +639,7 @@ public class PagesManagerService
         overview.BirthDate = json["Birth.Date"]?["Value"]?.Value<string>();
         overview.DeathDate = json["Death.Date"]?["Value"]?.Value<string>();
         overview.IsDead = json["Death.Date"] is not null;
-        overview.Gender = json["Bio.Gender"]?["IsMale"]?.Value<bool?>() == true;
+        overview.Gender = json["Bio.Gender"]?["IsMale"]?.Value<bool?>();
 
         if (vm.Type is PageType.Person)
         {

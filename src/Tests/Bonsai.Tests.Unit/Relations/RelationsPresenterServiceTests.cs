@@ -264,7 +264,7 @@ public class RelationsPresenterServiceTests
         );
     }
 
-    [Fact(Skip = "BUG: PagesManagerService.MapLivingBeingOverview (PagesManagerService.cs:642) stores Gender = (IsMale == true), so an unknown gender becomes 'female' and the generic 'Parent' definition never matches")]
+    [Fact]
     public async Task Parent_of_unknown_gender_is_shown_as_parent()
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);

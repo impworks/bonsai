@@ -665,7 +665,7 @@ public class PagesManagerServiceTests
         Assert.False(overview.IsDead);
     }
 
-    [Fact(Skip = "BUG: MapLivingBeingOverview (PagesManagerService.cs:642) maps a missing Bio.Gender fact to false (female) instead of null")]
+    [Fact]
     public void MapLivingBeingOverview_keeps_unknown_gender_unknown()
     {
         var overview = PagesManagerService.MapLivingBeingOverview(new PageEditorVM { Type = PageType.Person, Facts = "{}" });
