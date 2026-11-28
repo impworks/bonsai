@@ -290,12 +290,14 @@ public partial class Startup
         ## Uploading Media
 
         File contents cannot be sent through MCP tool calls. To upload a file:
-        1. Call `create_media_upload` with the file name (and optionally title, date, location, event).
+        1. Call `create_media_upload` (optionally with title, date, location, event).
            It returns a one-time `uploadUrl` that expires after a few minutes.
+           The file type is detected from its content (JPEG/PNG photos, common video formats, PDF).
         2. Send the raw file as the body of an HTTP PUT request to that URL, e.g.:
            `curl --fail-with-body -T "/path/to/photo.jpg" "<uploadUrl>"` (in PowerShell use `curl.exe`).
            The response is JSON with the new media's `id` and `key`.
-        3. Optionally call `update_media` to add a description, or pass the key as `mainPhotoKey` to `create_page` / `update_page`.
+        3. Optionally call `update_media` to add a description or tag the depicted people (`depictedEntities`),
+           or pass the key as `mainPhotoKey` to `create_page` / `update_page`.
 
         If the upload fails, the URL is consumed anyway: request a new one. Videos are encoded in the background,
         `read_media` shows when `isProcessed` becomes true.

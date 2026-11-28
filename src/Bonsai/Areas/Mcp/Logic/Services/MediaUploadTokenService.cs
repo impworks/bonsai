@@ -18,7 +18,7 @@ public class MediaUploadTokenService(StaticConfig config)
     /// <summary>
     /// Creates a new one-time upload token.
     /// </summary>
-    public MediaUploadTicket Create(string userId, string fileName, string mimeType, MediaUploadRequestVM request)
+    public MediaUploadTicket Create(string userId, MediaUploadRequestVM request)
     {
         RemoveExpired();
 
@@ -26,8 +26,6 @@ public class MediaUploadTokenService(StaticConfig config)
         {
             Token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32)),
             UserId = userId,
-            FileName = fileName,
-            MimeType = mimeType,
             Request = request,
             ExpiresAt = DateTimeOffset.Now.Add(config.Mcp?.EffectiveUploadTokenLifetime ?? McpConfig.DefaultUploadTokenLifetime)
         };
@@ -69,8 +67,6 @@ public class MediaUploadTicket
 {
     public string Token { get; init; }
     public string UserId { get; init; }
-    public string FileName { get; init; }
-    public string MimeType { get; init; }
     public MediaUploadRequestVM Request { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
 }

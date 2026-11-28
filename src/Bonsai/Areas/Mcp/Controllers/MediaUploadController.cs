@@ -64,7 +64,7 @@ public class MediaUploadController(
         try
         {
             var principal = await signInManager.CreateUserPrincipalAsync(user);
-            var result = await mediaSvc.UploadAsync(ticket.Request, Request.Body, ticket.FileName, ticket.MimeType, null, principal, isAIGenerated: true);
+            var result = await mediaSvc.UploadAsync(ticket.Request, Request.Body, null, null, principal, isAIGenerated: true);
             await db.SaveChangesAsync();
 
             if (!result.IsProcessed)
