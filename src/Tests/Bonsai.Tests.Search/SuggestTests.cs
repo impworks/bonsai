@@ -176,7 +176,7 @@ public class SuggestTests
 
         var result = await _ctx.Search.SuggestAsync(query, new[] {PageType.Person, PageType.Pet}, 5);
 
-        Assert.Equal(1, result.Count);
-        Assert.Equal("Барсик", result[0].Key);
+        var single = Assert.Single(result);
+        Assert.Equal("Барсик", single.Key);
     }
 }
