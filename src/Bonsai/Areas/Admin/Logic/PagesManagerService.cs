@@ -128,10 +128,11 @@ public class PagesManagerService
         page.Id = Guid.NewGuid();
         page.CreationDate = DateTimeOffset.Now;
         page.MainPhoto = await FindMainPhotoAsync(vm.MainPhotoKey);
-        page.LivingBeingOverview = MapLivingBeingOverview(vm);
         page.NormalizedTitle = PageHelper.NormalizeTitle(page.Title);
 
         await _validator.ValidateAsync(page, vm.Facts);
+
+        page.LivingBeingOverview = MapLivingBeingOverview(vm);
 
         var changeset = await GetChangesetAsync(null, _mapper.Map<PageEditorVM>(page), page.Id, principal, null, isAIGenerated);
         _db.Changes.Add(changeset);

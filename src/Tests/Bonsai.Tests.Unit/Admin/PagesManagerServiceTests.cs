@@ -208,7 +208,7 @@ public class PagesManagerServiceTests
         Assert.Equal(expected, error.Value);
     }
 
-    [Theory(Skip = "BUG: PagesManagerService.CreateAsync calls MapLivingBeingOverview (PagesManagerService.cs:131, JObject.Parse / Value<bool?>) before PageValidator (line 134), so malformed facts throw JsonReaderException / FormatException instead of a ValidationException")]
+    [Theory]
     [MemberData(nameof(UnreadableFacts))]
     public async Task Create_reports_unreadable_facts_as_validation_errors(string facts, string expected)
     {
