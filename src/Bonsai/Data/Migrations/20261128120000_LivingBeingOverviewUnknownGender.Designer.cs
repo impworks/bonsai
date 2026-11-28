@@ -219,10 +219,10 @@ namespace Bonsai.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("FinishDate")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<DateTime>("StartDate")
-                        .HasColumnType("timestamp with time zone");
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<bool?>("Success")
                         .HasColumnType("boolean");

@@ -43,7 +43,7 @@ public class MigrationTests(PostgresFixture pg)
         await AssertMigratesAsync(db);
     }
 
-    [Fact(Skip = "BUG: HasPendingModelChanges() is true on PostgreSQL at runtime (AppDbContext hides it by ignoring PendingModelChangesWarning). Startup sets Npgsql.EnableLegacyTimestampBehavior, which maps DateTime to 'timestamp without time zone', while the snapshot/migrations were generated without it ('timestamp with time zone'): JobStates.StartDate/FinishDate, OpenIddictTokens.CreationDate/ExpirationDate/RedemptionDate, OpenIddictAuthorizations.CreationDate. A migration scaffolded with the switch on would silently ALTER these columns; see Model_differs_from_snapshot_only_by_legacy_timestamp_columns for the exact diff.")]
+    [Fact]
     public async Task Model_has_no_pending_changes_on_PostgreSQL()
     {
         // the model comparison does not touch the database
@@ -53,6 +53,29 @@ public class MigrationTests(PostgresFixture pg)
         // would otherwise go unnoticed until a column is missing at runtime
         var changes = GetModelChanges(db);
         Assert.False(db.Database.HasPendingModelChanges(), "The EF model differs from the migration snapshot:" + Environment.NewLine + string.Join(Environment.NewLine, changes.Select(Describe)));
+    }
+
+    [Fact]
+    [Trait("Requires", "docker")]
+    public async Task DateTime_column_types_on_PostgreSQL_match_the_model()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var conn = await pg.CreateDatabaseAsync(ct);
+        await using var db = DbFactory.CreatePostgres(conn);
+        await AppDbContextHelper.UpdateDatabaseAsync(db);
+
+        var actual = await db.Database
+                             .SqlQueryRaw<string>("SELECT table_name || '.' || column_name || ':' || data_type AS \"Value\" FROM information_schema.columns WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'")
+                             .ToListAsync(ct);
+
+        var expected = db.Model.GetEntityTypes()
+                         .Where(x => x.GetTableName() != null && x.GetViewName() == null)
+                         .SelectMany(x => x.GetProperties()
+                                           .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?))
+                                           .Select(p => $"{x.GetTableName()}.{p.GetColumnName()}:{p.GetColumnType()}"));
+
+        foreach (var column in expected)
+            Assert.Contains(column, actual);
     }
 
     [Fact]
