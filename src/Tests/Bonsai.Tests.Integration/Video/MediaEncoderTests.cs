@@ -75,7 +75,7 @@ public class MediaEncoderTests
         Assert.Equal("~/media/" + key + ".mp4", media.FilePath);
     }
 
-    [Fact(Skip = "BUG: MediaEncoderJob ignores the ffmpeg exit code (ProcessHelper.InvokeAsync returns it but nobody checks it) and calls File.Delete(inputPath) unconditionally, so an upload ffmpeg cannot decode is deleted from disk while the job then fails on the missing screenshot: the original file is lost and the Media row stays IsProcessed=false pointing at a deleted file.")]
+    [Fact]
     public async Task Undecodable_upload_is_not_deleted_when_encoding_fails()
     {
         RequireTools();

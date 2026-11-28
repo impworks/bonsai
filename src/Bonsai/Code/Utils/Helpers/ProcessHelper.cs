@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,12 +12,22 @@ namespace Bonsai.Code.Utils.Helpers;
 public static class ProcessHelper
 {
     /// <summary>
-    /// Invokes the process.
+    /// Invokes the process and returns its exit code.
     /// </summary>
-    public static async Task InvokeAsync(string file, string args, CancellationToken token = default)
+    public static async Task<int> InvokeAsync(string file, string args, CancellationToken token = default)
     {
-        using var proc = CreateProcess(file, args);
-        await InvokeInternalAsync(proc, p => p.ExitCode, token);
+        var result = await RunAsync(file, args, token);
+        return result.ExitCode;
+    }
+
+    /// <summary>
+    /// Invokes the process and throws an exception if it exits with a non-zero code.
+    /// </summary>
+    public static async Task InvokeCheckedAsync(string file, string args, CancellationToken token = default)
+    {
+        var result = await RunAsync(file, args, token);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException($"Process '{Path.GetFileName(file)}' exited with code {result.ExitCode}: {GetTail(result.Error)}");
     }
 
     /// <summary>
@@ -24,8 +35,8 @@ public static class ProcessHelper
     /// </summary>
     public static async Task<string> GetOutputAsync(string file, string args, CancellationToken token = default)
     {
-        using var proc = CreateProcess(file, args);
-        return await InvokeInternalAsync(proc, p => p.StandardOutput.ReadToEnd(), token);
+        var result = await RunAsync(file, args, token);
+        return result.Output;
     }
 
     #region Private helpers
@@ -43,6 +54,7 @@ public static class ProcessHelper
                 FileName = file,
                 Arguments = args,
                 RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             }
@@ -50,14 +62,27 @@ public static class ProcessHelper
     }
 
     /// <summary>
-    /// Wraps the process as a task.
+    /// Runs the process to completion, draining both output streams to avoid blocking on a full pipe.
     /// </summary>
-    private static async Task<T> InvokeInternalAsync<T>(Process p, Func<Process, T> result, CancellationToken token)
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(string file, string args, CancellationToken token)
     {
-        p.Start();
-        await p.WaitForExitAsync(token);
-        p.WaitForExit(); // sic! this forces waiting until all output is ready
-        return result(p);
+        using var proc = CreateProcess(file, args);
+        proc.Start();
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEndAsync();
+        await proc.WaitForExitAsync(token);
+        var output = await stdout;
+        var error = await stderr;
+        return (proc.ExitCode, output, error);
+    }
+
+    /// <summary>
+    /// Returns the last part of the process' error output for diagnostics.
+    /// </summary>
+    private static string GetTail(string text, int length = 2000)
+    {
+        text = text?.Trim() ?? "";
+        return text.Length > length ? "..." + text[^length..] : text;
     }
 
     #endregion
