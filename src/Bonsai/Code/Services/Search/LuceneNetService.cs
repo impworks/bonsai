@@ -12,6 +12,7 @@ using Lucene.Net.Index;
 using Lucene.Net.Search;
 using Lucene.Net.Search.Highlight;
 using Lucene.Net.Search.Similarities;
+using Lucene.Net.Search.Spans;
 using Lucene.Net.Store;
 using Lucene.Net.Util;
 using Newtonsoft.Json.Linq;
@@ -210,7 +211,21 @@ public class LuceneNetService : ISearchEngine, IAsyncDisposable
             booleanQuery.MinimumNumberShouldMatch++;
         }
 
-        var searchResults = searcher.Search(booleanQuery, maxCount ?? int.MaxValue);
+        Query searchQuery = booleanQuery;
+        var firstWord = words.FirstOrDefault(x => !string.IsNullOrEmpty(x));
+        if (suggest && firstWord != null)
+        {
+            // titles that start with the typed text go first: the boost only affects the order, not the set of matches
+            var rankedQuery = new BooleanQuery { { booleanQuery, Occur.MUST } };
+            foreach (var f in fields)
+            {
+                var startQuery = new SpanFirstQuery(new SpanMultiTermQueryWrapper<PrefixQuery>(new PrefixQuery(new Term(f, firstWord))), 1);
+                rankedQuery.Add(new ConstantScoreQuery(startQuery) { Boost = 1000 }, Occur.SHOULD);
+            }
+            searchQuery = rankedQuery;
+        }
+
+        var searchResults = searcher.Search(searchQuery, maxCount ?? int.MaxValue);
         var documents = searchResults.ScoreDocs.Select(v => directoryReader.Document(v.Doc)).ToList();
             
         return (documents, booleanQuery);
