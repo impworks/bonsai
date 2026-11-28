@@ -190,7 +190,7 @@ public class UsersManagerServiceTests
         Assert.True((await svc.RequestRemoveAsync(Id(admin), admin)).IsSelf);
     }
 
-    [Fact(Skip = "BUG: AppDbContext.cs:57 re-maps Changeset.Author with WithMany() and no inverse, so AppUser.Changes (line 54) is bound to a separate shadow FK 'AppUserId' that is never set; UsersManagerService.IsUserFullyDeletableAsync (UsersManagerService.cs:381) always sees no changes and allows removing users with edit history")]
+    [Fact]
     public async Task Remove_refuses_users_with_changes()
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);

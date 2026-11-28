@@ -161,7 +161,6 @@ public class UsersManagerService
     {
         var user = await _db.Users
                             .AsNoTracking()
-                            .Include(x => x.Changes)
                             .GetAsync(x => x.Id == id, Texts.Admin_Users_NotFound);
 
         ValidateDemoModeRestrictions(user);
@@ -184,7 +183,6 @@ public class UsersManagerService
             throw new OperationException(Texts.Admin_Users_CannotRemoveSelfMessage);
 
         var user = await _db.Users
-                            .Include(x => x.Changes)
                             .Include(x => x.Page)
                             .GetAsync(x => x.Id == id, Texts.Admin_Users_NotFound);
 
@@ -380,7 +378,8 @@ public class UsersManagerService
     /// </summary>
     private async Task<bool> IsUserFullyDeletableAsync(AppUser user)
     {
-        if (user.Changes.Any())
+        // AppUser.Changes is bound to the legacy AppUserId column, which is never set: query by AuthorId instead
+        if (await _db.Changes.AnyAsync(x => x.AuthorId == user.Id))
             return false;
 
         if (await _db.Media.AnyAsync(x => x.Uploader.Id == user.Id))
