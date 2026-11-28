@@ -13,6 +13,7 @@ public class AdminMediaTests(UiAssemblyFixture fixture) : UiTestBase(fixture)
     [Fact]
     public async Task Upload_edit_and_remove_photo()
     {
+        var ct = TestContext.Current.CancellationToken;
         var token = UniqueToken();
         var fileName = $"ui-photo-{token}.jpg";
         var newTitle = $"Фото после правки {token}";
@@ -27,7 +28,7 @@ public class AdminMediaTests(UiAssemblyFixture fixture) : UiTestBase(fixture)
         {
             Name = fileName,
             MimeType = "image/jpeg",
-            Buffer = await File.ReadAllBytesAsync(Path.Combine(TestPaths.SeedMediaSourcePath, "2.jpg"))
+            Buffer = await File.ReadAllBytesAsync(Path.Combine(TestPaths.SeedMediaSourcePath, "2.jpg"), ct)
         });
 
         var editLink = page.Locator(".media-uploader-items").GetByRole(AriaRole.Link, new() { Name = "Edit" });

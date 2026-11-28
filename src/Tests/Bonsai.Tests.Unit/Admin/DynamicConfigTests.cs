@@ -50,6 +50,7 @@ public class DynamicConfigTests : DynamicConfigTestBase
     [Fact]
     public async Task Update_is_persisted_and_visible_after_cache_reset()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var cfgService = ts.Get<BonsaiConfigService>();
         Assert.Equal("Bonsai", cfgService.GetDynamicConfig().Title); // fills the cache
@@ -63,7 +64,7 @@ public class DynamicConfigTests : DynamicConfigTestBase
         vm.TreeDirection = TreeDirection.BottomToTop;
         vm.TreeViewMode = TreeViewMode.Compact;
         await svc.UpdateAsync(vm);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         // the cached instance is served until the cache is reset (the controller does that)
         Assert.Equal("Bonsai", cfgService.GetDynamicConfig().Title);

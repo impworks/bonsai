@@ -20,11 +20,12 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Create_adds_a_validated_password_user_with_the_role()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var svc = ts.Get<UsersManagerService>();
 
         var user = await svc.CreateAsync(Creator("john@test.local", UserRole.Editor));
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         Assert.True(user.IsValidated);
         Assert.Equal(AuthType.Password, user.AuthType);
@@ -63,10 +64,11 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Create_rejects_duplicate_email_and_bad_birthday()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var svc = ts.Get<UsersManagerService>();
         await svc.CreateAsync(Creator("dup@test.local", UserRole.User));
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var vm = Creator("dup@test.local", UserRole.User);
         vm.Birthday = "31.12.1990";
@@ -79,12 +81,13 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Update_changes_role_and_details_and_revokes_sessions()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var target = await ts.CreateUserAsync(UserRole.User, "target@test.local");
         var targetId = Id(target);
         var svc = ts.Get<UsersManagerService>();
-        var stampBefore = (await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId)).SecurityStamp;
+        var stampBefore = (await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId, ct)).SecurityStamp;
 
         var vm = await svc.RequestUpdateAsync(targetId);
         Assert.Equal(UserRole.User, vm.Role);
@@ -92,10 +95,10 @@ public class UsersManagerServiceTests
         vm.Role = UserRole.Editor;
         vm.FirstName = "Changed";
         await svc.UpdateAsync(vm, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var saved = await db.Users.SingleAsync(x => x.Id == targetId);
+        var saved = await db.Users.SingleAsync(x => x.Id == targetId, ct);
         Assert.Equal("Changed", saved.FirstName);
         Assert.NotEqual(stampBefore, saved.SecurityStamp);
 
@@ -106,6 +109,7 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Update_of_self_keeps_the_role()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var svc = ts.Get<UsersManagerService>();
@@ -113,14 +117,15 @@ public class UsersManagerServiceTests
         var vm = await svc.RequestUpdateAsync(Id(admin));
         vm.Role = UserRole.User;
         await svc.UpdateAsync(vm, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        Assert.Equal(["Admin"], await ts.Get<UserManager<AppUser>>().GetRolesAsync(await ts.Db.Users.SingleAsync()));
+        Assert.Equal(["Admin"], await ts.Get<UserManager<AppUser>>().GetRolesAsync(await ts.Db.Users.SingleAsync(ct)));
     }
 
     [Fact]
     public async Task Update_locks_and_unlocks_the_user()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var targetId = Id(await ts.CreateUserAsync(UserRole.User));
@@ -129,17 +134,17 @@ public class UsersManagerServiceTests
         var vm = await svc.RequestUpdateAsync(targetId);
         vm.IsLocked = true;
         await svc.UpdateAsync(vm, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        Assert.Equal(DateTimeOffset.MaxValue, (await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId)).LockoutEnd);
+        Assert.Equal(DateTimeOffset.MaxValue, (await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId, ct)).LockoutEnd);
         Assert.True((await svc.RequestUpdateAsync(targetId)).IsLocked);
 
         vm = await svc.RequestUpdateAsync(targetId);
         vm.IsLocked = false;
         await svc.UpdateAsync(vm, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        Assert.Null((await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId)).LockoutEnd);
+        Assert.Null((await ts.Db.Users.AsNoTracking().SingleAsync(x => x.Id == targetId, ct)).LockoutEnd);
     }
 
     [Fact]
@@ -163,6 +168,7 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Remove_deletes_a_user_without_history()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var targetId = Id(await ts.CreateUserAsync(UserRole.User));
@@ -175,7 +181,7 @@ public class UsersManagerServiceTests
         await svc.RemoveAsync(targetId, admin);
 
         await using var db = ts.Database.CreateContext();
-        Assert.False(await db.Users.AnyAsync(x => x.Id == targetId));
+        Assert.False(await db.Users.AnyAsync(x => x.Id == targetId, ct));
     }
 
     [Fact]
@@ -193,12 +199,13 @@ public class UsersManagerServiceTests
     [Fact]
     public async Task Remove_refuses_users_with_changes()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
 
         await ts.Get<PagesManagerService>().CreateAsync(new Bonsai.Areas.Admin.ViewModels.Pages.PageEditorVM { Title = "By editor", Type = PageType.Other }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         using var scope = ts.CreateScope();
         var fresh = scope.ServiceProvider.GetRequiredService<UsersManagerService>();

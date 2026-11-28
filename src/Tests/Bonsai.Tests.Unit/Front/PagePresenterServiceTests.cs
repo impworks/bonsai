@@ -44,14 +44,15 @@ public class PagePresenterServiceTests
     [Fact]
     public async Task Unknown_or_deleted_pages_are_not_found()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var svc = ts.Get<PagePresenterService>();
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageDescriptionAsync("No_such_page"));
 
-        var cat = await ts.Db.Pages.FindAsync(await SeedPages.IdAsync(ts.Db, SeedPages.Cat));
+        var cat = await ts.Db.Pages.FindAsync([await SeedPages.IdAsync(ts.Db, SeedPages.Cat)], ct);
         cat.IsDeleted = true;
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageDescriptionAsync(cat.Key));
         await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageInfoBlockAsync(cat.Key));
@@ -98,6 +99,7 @@ public class PagePresenterServiceTests
     [Fact]
     public async Task References_list_pages_linking_here()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
 
@@ -107,7 +109,7 @@ public class PagePresenterServiceTests
             Type = PageType.Other,
             Description = $"About [[{SeedPages.Father}]]"
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var vm = await ts.Get<PagePresenterService>().GetPageReferencesAsync("Иванов_Петр_Михайлович");
 

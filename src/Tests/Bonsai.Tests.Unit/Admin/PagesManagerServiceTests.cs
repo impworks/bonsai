@@ -33,6 +33,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Create_adds_page_alias_overview_and_changeset()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
@@ -44,13 +45,13 @@ public class PagesManagerServiceTests
             Description = "Some **text**",
             Facts = PersonFacts
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
         var saved = await db.Pages
                             .Include(x => x.Aliases)
                             .Include(x => x.LivingBeingOverview)
-                            .SingleAsync(x => x.Id == page.Id);
+                            .SingleAsync(x => x.Id == page.Id, ct);
 
         Assert.Equal("Doe_John_Test", saved.Key);
         Assert.Equal("doe john test", saved.NormalizedTitle);
@@ -65,7 +66,7 @@ public class PagesManagerServiceTests
         Assert.False(saved.LivingBeingOverview.IsDead);
         Assert.Equal("John Doe", saved.LivingBeingOverview.ShortName);
 
-        var chg = Assert.Single(await db.Changes.Include(x => x.Author).ToListAsync());
+        var chg = Assert.Single(await db.Changes.Include(x => x.Author).ToListAsync(ct));
         Assert.Equal(ChangesetType.Created, chg.ChangeType);
         Assert.Equal(ChangesetEntityType.Page, chg.EntityType);
         Assert.Equal(page.Id, chg.EditedPageId);
@@ -80,18 +81,20 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Create_marks_AI_generated_changesets()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
 
         await ts.Get<PagesManagerService>().CreateAsync(new PageEditorVM { Title = "Event X", Type = PageType.Event }, editor, isAIGenerated: true);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        Assert.True((await ts.Db.Changes.SingleAsync()).IsAIGenerated);
+        Assert.True((await ts.Db.Changes.SingleAsync(ct)).IsAIGenerated);
     }
 
     [Fact]
     public async Task Create_stores_aliases_in_order_with_the_title_last()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
 
@@ -101,10 +104,10 @@ public class PagesManagerServiceTests
             Type = PageType.Location,
             Aliases = JsonConvert.SerializeObject(new[] { "Moscow", "Столица России" })
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var aliases = await db.PageAliases.Where(x => x.PageId == page.Id).OrderBy(x => x.Order).ToListAsync();
+        var aliases = await db.PageAliases.Where(x => x.PageId == page.Id).OrderBy(x => x.Order).ToListAsync(ct);
 
         Assert.Equal(["Moscow", "Столица России", "Москва"], aliases.Select(x => x.Title));
         Assert.Equal(["moscow", "столица_россии", "москва"], aliases.Select(x => x.Key));
@@ -114,6 +117,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Create_records_references_to_existing_pages()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var dadId = await SeedPages.IdAsync(ts.Db, SeedPages.Father);
@@ -124,10 +128,10 @@ public class PagesManagerServiceTests
             Type = PageType.Other,
             Description = $"See [[{SeedPages.Father}|dad]], [[{SeedPages.Father}]] and [[Nobody Known]]."
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var reference = Assert.Single(await db.PageReferences.Where(x => x.SourceId == page.Id).ToListAsync());
+        var reference = Assert.Single(await db.PageReferences.Where(x => x.SourceId == page.Id).ToListAsync(ct));
         Assert.Equal(dadId, reference.DestinationId);
     }
 
@@ -243,10 +247,11 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Create_rejects_unknown_or_non_photo_main_photo()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
-        var videoKey = await ts.Db.Media.Where(x => x.Type == MediaType.Video).Select(x => x.Key).FirstAsync();
+        var videoKey = await ts.Db.Media.Where(x => x.Type == MediaType.Video).Select(x => x.Key).FirstAsync(ct);
 
         var missing = await Assert.ThrowsAsync<ValidationException>(() => svc.CreateAsync(new PageEditorVM { Title = "P1", Type = PageType.Person, MainPhotoKey = "nope" }, editor));
         Assert.Equal(Texts.Admin_Validation_Page_PhotoNotFound, Assert.Single(missing.Errors).Value);
@@ -258,41 +263,43 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Create_sets_main_photo()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
 
         var page = await ts.Get<PagesManagerService>().CreateAsync(new PageEditorVM { Title = "With photo", Type = PageType.Person, MainPhotoKey = SeedPages.TaggedPhotoKey }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var saved = await db.Pages.Include(x => x.MainPhoto).SingleAsync(x => x.Id == page.Id);
+        var saved = await db.Pages.Include(x => x.MainPhoto).SingleAsync(x => x.Id == page.Id, ct);
         Assert.Equal(SeedPages.TaggedPhotoKey, saved.MainPhoto.Key);
     }
 
     [Fact]
     public async Task Create_with_the_title_of_a_removed_page_restores_it()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = "Phoenix", Type = PageType.Other, Description = "v1" }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
         await svc.RemoveAsync(page.Id, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var again = await svc.CreateAsync(new PageEditorVM { Title = "Phoenix", Type = PageType.Other, Description = "v2" }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         Assert.Equal(page.Id, again.Id);
 
         await using var db = ts.Database.CreateContext();
-        var saved = await db.Pages.Include(x => x.Aliases).SingleAsync();
+        var saved = await db.Pages.Include(x => x.Aliases).SingleAsync(ct);
         Assert.False(saved.IsDeleted);
         Assert.Equal("v2", saved.Description);
         Assert.Single(saved.Aliases);
 
-        var types = await db.Changes.OrderBy(x => x.Date).Select(x => x.ChangeType).ToListAsync();
+        var types = await db.Changes.OrderBy(x => x.Date).Select(x => x.ChangeType).ToListAsync(ct);
         Assert.Equal([ChangesetType.Created, ChangesetType.Removed, ChangesetType.Created], types);
     }
 
@@ -303,12 +310,13 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Update_changes_title_key_aliases_and_adds_changeset()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = "Old title", Type = PageType.Event }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var vm = await svc.RequestUpdateAsync(page.Id, editor);
         Assert.Equal("Old title", vm.Title);
@@ -318,16 +326,16 @@ public class PagesManagerServiceTests
         vm.Aliases = JsonConvert.SerializeObject(new[] { "Old title" });
         vm.Description = "Updated";
         await svc.UpdateAsync(vm, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var saved = await db.Pages.Include(x => x.Aliases).SingleAsync();
+        var saved = await db.Pages.Include(x => x.Aliases).SingleAsync(ct);
         Assert.Equal("New_title", saved.Key);
         Assert.Equal("new title", saved.NormalizedTitle);
         Assert.Equal("Updated", saved.Description);
         Assert.Equal(["old_title", "new_title"], saved.Aliases.OrderBy(x => x.Order).Select(x => x.Key));
 
-        var changes = await db.Changes.OrderBy(x => x.Date).ToListAsync();
+        var changes = await db.Changes.OrderBy(x => x.Date).ToListAsync(ct);
         Assert.Equal([ChangesetType.Created, ChangesetType.Updated], changes.Select(x => x.ChangeType));
         Assert.Equal("New title", JsonConvert.DeserializeObject<PageEditorVM>(changes[1].UpdatedState).Title);
     }
@@ -335,6 +343,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Update_can_keep_its_own_title()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
@@ -343,10 +352,10 @@ public class PagesManagerServiceTests
         var vm = await svc.RequestUpdateAsync(id, editor);
         vm.Description = "Changed description";
         await svc.UpdateAsync(vm, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.Equal("Changed description", (await db.Pages.SingleAsync(x => x.Id == id)).Description);
+        Assert.Equal("Changed description", (await db.Pages.SingleAsync(x => x.Id == id, ct)).Description);
     }
 
     [Fact]
@@ -377,6 +386,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Update_of_title_clears_the_whole_cache()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
@@ -384,7 +394,7 @@ public class PagesManagerServiceTests
         var data = new TestData(ts.Db);
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = data.Unique("Cached"), Type = PageType.Other }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var otherKey = data.Unique("other-page");
         await cache.GetOrAddAsync(otherKey, () => Task.FromResult(new PageDescriptionVM { Title = "stale" }));
@@ -399,6 +409,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Update_of_description_removes_only_the_page_entries()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
@@ -406,7 +417,7 @@ public class PagesManagerServiceTests
         var data = new TestData(ts.Db);
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = data.Unique("Cached"), Type = PageType.Other }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await cache.GetOrAddAsync(page.Key, () => Task.FromResult(new PageDescriptionVM { Title = "stale" }));
         await cache.GetOrAddAsync(page.Key, () => Task.FromResult(new InfoBlockVM()));
@@ -422,21 +433,22 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Update_replaces_references()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
         var momId = await SeedPages.IdAsync(ts.Db, SeedPages.Mother);
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = "Story", Type = PageType.Other, Description = $"[[{SeedPages.Father}]]" }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         var vm = await svc.RequestUpdateAsync(page.Id, editor);
         vm.Description = $"[[{SeedPages.Mother}|mom]]";
         await svc.UpdateAsync(vm, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var reference = Assert.Single(await db.PageReferences.Where(x => x.SourceId == page.Id).ToListAsync());
+        var reference = Assert.Single(await db.PageReferences.Where(x => x.SourceId == page.Id).ToListAsync(ct));
         Assert.Equal(momId, reference.DestinationId);
     }
 
@@ -447,22 +459,23 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Remove_marks_page_deleted_and_drops_aliases_and_references()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
 
         var page = await svc.CreateAsync(new PageEditorVM { Title = "Temporary", Type = PageType.Other, Description = $"[[{SeedPages.Root}]]" }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await svc.RemoveAsync(page.Id, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.True((await db.Pages.SingleAsync(x => x.Id == page.Id)).IsDeleted);
-        Assert.False(await db.PageAliases.AnyAsync(x => x.PageId == page.Id));
-        Assert.False(await db.PageReferences.AnyAsync(x => x.SourceId == page.Id));
+        Assert.True((await db.Pages.SingleAsync(x => x.Id == page.Id, ct)).IsDeleted);
+        Assert.False(await db.PageAliases.AnyAsync(x => x.PageId == page.Id, ct));
+        Assert.False(await db.PageReferences.AnyAsync(x => x.SourceId == page.Id, ct));
 
-        var last = await db.Changes.Where(x => x.EditedPageId == page.Id).OrderByDescending(x => x.Date).FirstAsync();
+        var last = await db.Changes.Where(x => x.EditedPageId == page.Id).OrderByDescending(x => x.Date).FirstAsync(ct);
         Assert.Equal(ChangesetType.Removed, last.ChangeType);
         Assert.Null(last.UpdatedState);
 
@@ -500,22 +513,23 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task RemoveCompletely_deletes_page_with_relations_tags_and_event_references()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var weddingId = await SeedPages.IdAsync(ts.Db, SeedPages.Wedding);
 
         await ts.Get<PagesManagerService>().RemoveCompletelyAsync(weddingId, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.False(await db.Pages.AnyAsync(x => x.Id == weddingId));
-        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == weddingId || x.DestinationId == weddingId));
-        Assert.False(await db.Relations.AnyAsync(x => x.EventId == weddingId));
-        Assert.False(await db.PageAliases.AnyAsync(x => x.PageId == weddingId));
+        Assert.False(await db.Pages.AnyAsync(x => x.Id == weddingId, ct));
+        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == weddingId || x.DestinationId == weddingId, ct));
+        Assert.False(await db.Relations.AnyAsync(x => x.EventId == weddingId, ct));
+        Assert.False(await db.PageAliases.AnyAsync(x => x.PageId == weddingId, ct));
 
         // the marriage itself survives, only its event reference is gone
         var rootId = await SeedPages.IdAsync(db, SeedPages.Root);
-        Assert.True(await db.Relations.AnyAsync(x => x.SourceId == rootId && x.Type == RelationType.Spouse));
+        Assert.True(await db.Relations.AnyAsync(x => x.SourceId == rootId && x.Type == RelationType.Spouse, ct));
     }
 
     #endregion
@@ -525,6 +539,7 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Draft_is_returned_for_a_new_page_and_discarded_on_create()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
@@ -532,7 +547,7 @@ public class PagesManagerServiceTests
         Assert.Equal(PageType.Pet, (await svc.RequestCreateAsync(PageType.Pet, editor)).Type);
 
         var info = await svc.UpdatePageDraftAsync(new PageEditorVM { Title = "Draft title", Type = PageType.Event }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
         Assert.True(info.LastUpdateDate > DateTimeOffset.Now.AddMinutes(-1));
 
         var restored = await svc.RequestCreateAsync(PageType.Person, editor);
@@ -543,7 +558,7 @@ public class PagesManagerServiceTests
         Assert.Equal("Draft_title", preview.Key);
 
         await svc.CreateAsync(restored, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         Assert.Null(await svc.GetPageDraftAsync(null, editor));
     }
@@ -551,13 +566,14 @@ public class PagesManagerServiceTests
     [Fact]
     public async Task Drafts_are_per_user()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var first = await ts.CreateUserAsync(UserRole.Editor);
         var second = await ts.CreateUserAsync(UserRole.Editor);
         var svc = ts.Get<PagesManagerService>();
 
         await svc.UpdatePageDraftAsync(new PageEditorVM { Title = "Mine", Type = PageType.Event }, first);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         Assert.NotNull(await svc.GetPageDraftAsync(null, first));
         Assert.Null(await svc.GetPageDraftAsync(null, second));

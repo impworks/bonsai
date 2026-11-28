@@ -19,6 +19,7 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Create_adds_the_relation_and_its_inverse()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var (husband, wife) = await TwoPeopleAsync(ts, true, false);
@@ -32,10 +33,10 @@ public class RelationsManagerServiceTests
             EventId = wedding,
             DurationStart = "2000.01.01"
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var rels = await db.Relations.ToListAsync();
+        var rels = await db.Relations.ToListAsync(ct);
         Assert.Equal(2, rels.Count);
 
         var direct = Assert.Single(rels, x => !x.IsComplementary);
@@ -48,7 +49,7 @@ public class RelationsManagerServiceTests
         Assert.Equal("2000.01.01-", inverse.Duration);
         Assert.Equal(wedding, inverse.EventId);
 
-        var chg = Assert.Single(await db.Changes.ToListAsync());
+        var chg = Assert.Single(await db.Changes.ToListAsync(ct));
         Assert.Equal(ChangesetType.Created, chg.ChangeType);
         Assert.Equal(ChangesetEntityType.Relation, chg.EntityType);
         Assert.Equal(direct.Id, chg.EditedRelationId);
@@ -65,6 +66,7 @@ public class RelationsManagerServiceTests
     [InlineData(RelationType.Friend, RelationType.Friend)]
     public async Task Inverse_relation_has_the_complementary_type(RelationType type, RelationType inverse)
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var data = new TestData(ts.Db);
@@ -73,15 +75,16 @@ public class RelationsManagerServiceTests
         await data.SaveAsync();
 
         await ts.Get<RelationsManagerService>().CreateAsync(new RelationEditorVM { SourceIds = [a], DestinationId = b, Type = type }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        var comp = await ts.Db.Relations.SingleAsync(x => x.IsComplementary);
+        var comp = await ts.Db.Relations.SingleAsync(x => x.IsComplementary, ct);
         Assert.Equal((b, a, inverse), (comp.SourceId, comp.DestinationId, comp.Type));
     }
 
     [Fact]
     public async Task Create_for_several_sources_groups_the_changesets()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var data = new TestData(ts.Db);
@@ -95,13 +98,13 @@ public class RelationsManagerServiceTests
             DestinationId = parent.Id,
             Type = RelationType.Parent
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.Equal(6, await db.Relations.CountAsync());
-        Assert.Equal(3, await db.Relations.CountAsync(x => x.DestinationId == parent.Id && x.Type == RelationType.Parent));
+        Assert.Equal(6, await db.Relations.CountAsync(ct));
+        Assert.Equal(3, await db.Relations.CountAsync(x => x.DestinationId == parent.Id && x.Type == RelationType.Parent, ct));
 
-        var changes = await db.Changes.ToListAsync();
+        var changes = await db.Changes.ToListAsync(ct);
         Assert.Equal(3, changes.Count);
         Assert.NotNull(changes[0].GroupId);
         Assert.All(changes, x => Assert.Equal(changes[0].GroupId, x.GroupId));
@@ -128,6 +131,7 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Create_rejects_invalid_requests()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var person = await AddPageAsync(ts, PageType.Person);
@@ -141,7 +145,7 @@ public class RelationsManagerServiceTests
             Assert.True(ex.Errors.Any(x => x.Key == key && x.Value == message), $"{name}: expected '{key}: {message}', got: {ex.Message}");
         }
 
-        Assert.False(await ts.Db.Relations.AnyAsync());
+        Assert.False(await ts.Db.Relations.AnyAsync(ct));
     }
 
     [Fact]
@@ -187,6 +191,7 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Create_allows_a_step_parent()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var root = await SeedPages.IdAsync(ts.Db, SeedPages.Root);
@@ -199,9 +204,9 @@ public class RelationsManagerServiceTests
             Type = RelationType.StepParent,
             DurationStart = "2000.04.02"
         }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
-        Assert.True(await ts.Db.Relations.AnyAsync(x => x.SourceId == stepdad && x.DestinationId == root && x.Type == RelationType.StepChild && x.IsComplementary));
+        Assert.True(await ts.Db.Relations.AnyAsync(x => x.SourceId == stepdad && x.DestinationId == root && x.Type == RelationType.StepChild && x.IsComplementary, ct));
     }
 
     [Fact]
@@ -266,23 +271,24 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Removed_relation_is_restored_when_created_again()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var (a, b) = await TwoPeopleAsync(ts, true, true);
         var svc = ts.Get<RelationsManagerService>();
 
         await svc.CreateAsync(new RelationEditorVM { SourceIds = [a], DestinationId = b, Type = RelationType.Friend }, editor);
-        await ts.Db.SaveChangesAsync();
-        var id = (await ts.Db.Relations.SingleAsync(x => !x.IsComplementary)).Id;
+        await ts.Db.SaveChangesAsync(ct);
+        var id = (await ts.Db.Relations.SingleAsync(x => !x.IsComplementary, ct)).Id;
 
         await svc.RemoveAsync(id, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await svc.CreateAsync(new RelationEditorVM { SourceIds = [a], DestinationId = b, Type = RelationType.Friend }, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var rels = await db.Relations.ToListAsync();
+        var rels = await db.Relations.ToListAsync(ct);
         Assert.Equal(2, rels.Count);
         var direct = Assert.Single(rels, x => !x.IsComplementary);
         Assert.Equal(id, direct.Id);
@@ -292,28 +298,29 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Update_changes_the_relation_and_recreates_the_inverse()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var (a, b) = await TwoPeopleAsync(ts, true, false);
         var svc = ts.Get<RelationsManagerService>();
 
         await svc.CreateAsync(new RelationEditorVM { SourceIds = [a], DestinationId = b, Type = RelationType.Spouse, DurationStart = "2000.01.01" }, editor);
-        await ts.Db.SaveChangesAsync();
-        var id = (await ts.Db.Relations.SingleAsync(x => !x.IsComplementary)).Id;
+        await ts.Db.SaveChangesAsync(ct);
+        var id = (await ts.Db.Relations.SingleAsync(x => !x.IsComplementary, ct)).Id;
 
         var vm = await svc.RequestUpdateAsync(id);
         Assert.Equal(("2000.01.01", ""), (vm.DurationStart, vm.DurationEnd));
 
         vm.DurationEnd = "2010.01.01";
         await svc.UpdateAsync(vm, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        var rels = await db.Relations.ToListAsync();
+        var rels = await db.Relations.ToListAsync(ct);
         Assert.Equal(2, rels.Count);
         Assert.All(rels, x => Assert.Equal("2000.01.01-2010.01.01", x.Duration));
 
-        var types = await db.Changes.OrderBy(x => x.Date).Select(x => x.ChangeType).ToListAsync();
+        var types = await db.Changes.OrderBy(x => x.Date).Select(x => x.ChangeType).ToListAsync(ct);
         Assert.Equal([ChangesetType.Created, ChangesetType.Updated], types);
     }
 
@@ -340,21 +347,22 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Remove_marks_the_relation_deleted_and_drops_the_inverse()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var cat = await SeedPages.IdAsync(ts.Db, SeedPages.Cat);
         var root = await SeedPages.IdAsync(ts.Db, SeedPages.Root);
         var svc = ts.Get<RelationsManagerService>();
-        var rel = await ts.Db.Relations.SingleAsync(x => x.SourceId == cat && x.DestinationId == root && !x.IsComplementary);
+        var rel = await ts.Db.Relations.SingleAsync(x => x.SourceId == cat && x.DestinationId == root && !x.IsComplementary, ct);
 
         await svc.RemoveAsync(rel.Id, editor);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.True((await db.Relations.SingleAsync(x => x.Id == rel.Id)).IsDeleted);
-        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == root && x.DestinationId == cat));
+        Assert.True((await db.Relations.SingleAsync(x => x.Id == rel.Id, ct)).IsDeleted);
+        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == root && x.DestinationId == cat, ct));
 
-        var chg = await db.Changes.SingleAsync();
+        var chg = await db.Changes.SingleAsync(ct);
         Assert.Equal(ChangesetType.Removed, chg.ChangeType);
         Assert.Null(chg.UpdatedState);
 
@@ -365,8 +373,9 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task Complementary_relations_cannot_be_edited_directly()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
-        var comp = await ts.Db.Relations.FirstAsync(x => x.IsComplementary);
+        var comp = await ts.Db.Relations.FirstAsync(x => x.IsComplementary, ct);
 
         var ex = await Assert.ThrowsAsync<OperationException>(() => ts.Get<RelationsManagerService>().RequestUpdateAsync(comp.Id));
         Assert.Equal(Texts.Admin_Relations_NotFound, ex.Message);
@@ -375,21 +384,22 @@ public class RelationsManagerServiceTests
     [Fact]
     public async Task RemoveCompletely_requires_admin_and_deletes_both_relations()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var ts = await TestServices.CreateAsync();
         var editor = await ts.CreateUserAsync(UserRole.Editor);
         var admin = await ts.CreateUserAsync(UserRole.Admin);
         var cat = await SeedPages.IdAsync(ts.Db, SeedPages.Cat);
         var svc = ts.Get<RelationsManagerService>();
-        var rel = await ts.Db.Relations.FirstAsync(x => x.SourceId == cat && !x.IsComplementary);
+        var rel = await ts.Db.Relations.FirstAsync(x => x.SourceId == cat && !x.IsComplementary, ct);
 
         await Assert.ThrowsAsync<OperationException>(() => svc.RemoveCompletelyAsync(rel.Id, editor));
 
         await svc.RemoveCompletelyAsync(rel.Id, admin);
-        await ts.Db.SaveChangesAsync();
+        await ts.Db.SaveChangesAsync(ct);
 
         await using var db = ts.Database.CreateContext();
-        Assert.False(await db.Relations.AnyAsync(x => x.Id == rel.Id));
-        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == rel.DestinationId && x.DestinationId == cat));
+        Assert.False(await db.Relations.AnyAsync(x => x.Id == rel.Id, ct));
+        Assert.False(await db.Relations.AnyAsync(x => x.SourceId == rel.DestinationId && x.DestinationId == cat, ct));
     }
 
     [Fact]
