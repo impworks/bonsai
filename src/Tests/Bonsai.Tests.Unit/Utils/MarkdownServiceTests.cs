@@ -142,7 +142,7 @@ public class MarkdownServiceTests
         Assert.Contains(string.Format(Texts.MarkdownService_MediaNotFound, $"<span class='break-word'>{key}</span>"), html);
     }
 
-    [Fact(Skip = "BUG: MarkdownService.ProcessMediaAsync (MarkdownService.cs:98) converts every media key with PageHelper.GetMediaId, so a malformed key such as [[media:oops]] throws FormatException and breaks the whole page instead of showing 'media not found'")]
+    [Fact]
     public async Task Compile_reports_malformed_media_keys_as_missing()
     {
         await using var ts = await TestServices.CreateAsync();
