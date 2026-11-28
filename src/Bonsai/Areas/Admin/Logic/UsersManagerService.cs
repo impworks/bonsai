@@ -371,7 +371,7 @@ public class UsersManagerService
         if (!_demoCfg.Enabled)
             return;
 
-        if(user.Email == "admin@example.com" && _demoCfg.CreateDefaultAdmin)
+        if(string.Equals(user.Email, _demoCfg.EffectiveAdminEmail, StringComparison.OrdinalIgnoreCase) && _demoCfg.CreateDefaultAdmin)
             throw new OperationException(Texts.Admin_ForbiddenInDemoMessage);
     }
 

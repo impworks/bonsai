@@ -255,7 +255,7 @@ public class UsersManagerServiceTests
         Assert.Equal(Texts.Admin_ForbiddenInDemoMessage, ex.Message);
     }
 
-    [Fact(Skip = "BUG: UsersManagerService.ValidateDemoModeRestrictions (UsersManagerService.cs:374) compares with the literal \"admin@example.com\" instead of DemoMode.EffectiveAdminEmail, so a demo admin created with a configured DefaultAdminEmail can be edited, locked or removed")]
+    [Fact]
     public async Task Demo_mode_protects_a_configured_default_admin()
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty, configureConfig: c =>
