@@ -17,6 +17,9 @@
     <InternalsVisibleTo Include="Bonsai.Tests.Search" />
   </ItemGroup>
 
+  <!-- Audited ImageSharp advisories, shared with the test projects -->
+  <Import Project="ImageSharpAudit.props" Condition="Exists('ImageSharpAudit.props')" />
+
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <NoWarn>1701;1702;1998;8524</NoWarn>
   </PropertyGroup>

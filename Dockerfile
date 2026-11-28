@@ -16,6 +16,7 @@ ARG TARGETVARIANT
 
 WORKDIR /build
 ADD src/Bonsai/Bonsai.csproj Bonsai/
+ADD src/Bonsai/ImageSharpAudit.props Bonsai/
 
 RUN --mount=type=cache,id=nuget-$TARGETARCH$TARGETVARIANT,sharing=locked,target=/root/.nuget/packages \
     dotnet restore Bonsai/Bonsai.csproj -a ${TARGETARCH/amd64/x64}

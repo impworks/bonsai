@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    ImageSharp 3.1.12 advisories that are not reachable in Bonsai. They are fixed in 3.2.0, which requires a license key to build.
+    TIFF decoder/encoder issues: decoding is restricted to JPEG and PNG (MediaHandlerHelper.LoadImageAsync), only JPEG is encoded.
+    HistogramEqualization issue: the processor is not used.
+    GHSA-gwg2-r3hj-4w44 (ICC profile parsing) is intentionally not suppressed: ICC profiles can be embedded in JPEG and PNG files.
+    Imported by Bonsai.csproj and by the test projects (src/Tests/Directory.Build.props).
+    Remove these entries when upgrading ImageSharp.
+  -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
+  </ItemGroup>
+</Project>

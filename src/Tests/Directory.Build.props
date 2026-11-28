@@ -33,4 +33,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Bonsai.Tests.Common'">
     <Using Include="Xunit" />
   </ItemGroup>
+
+  <!-- ImageSharp comes in transitively from Bonsai, so the same audited advisories apply -->
+  <Import Project="$(MSBuildThisFileDirectory)..\Bonsai\ImageSharpAudit.props" />
 </Project>

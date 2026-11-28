@@ -12,6 +12,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine as net-builder
 
 WORKDIR /build
 ADD src/Bonsai/Bonsai.csproj Bonsai/
+ADD src/Bonsai/ImageSharpAudit.props Bonsai/
 
 RUN dotnet restore Bonsai/Bonsai.csproj
 COPY --from=node /build .
