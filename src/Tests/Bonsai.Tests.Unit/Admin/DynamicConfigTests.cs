@@ -26,7 +26,7 @@ public class DynamicConfigTests : DynamicConfigTestBase
         Assert.False(cfg.McpEnabled);
     }
 
-    [Fact(Skip = "BUG: the default config created for a fresh database (AppDbContextHelper.cs:63-67) has TreeKinds = 0, while migration 20240107185252_TreeKinds gives existing databases FullTree; with no kinds every page tree request ends in KeyNotFoundException (PagePresenterService.GetPageTreeAsync) until an admin saves the settings")]
+    [Fact]
     public async Task Fresh_database_enables_at_least_the_full_tree()
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
@@ -98,6 +98,29 @@ public class DynamicConfigTests : DynamicConfigTestBase
 
         Assert.Equal([TreeKind.CloseFamily, TreeKind.Descendants], tree.SupportedKinds);
         Assert.Equal(TreeKind.CloseFamily, tree.TreeKind);
+    }
+
+    [Fact]
+    public async Task Page_tree_falls_back_to_an_enabled_kind_when_the_requested_one_is_disabled()
+    {
+        await using var ts = await TestServices.CreateAsync();
+        await UpdateAsync(ts, vm => vm.TreeKinds = [TreeKind.Ancestors]);
+
+        var tree = await ts.Get<Bonsai.Areas.Front.Logic.PagePresenterService>().GetPageTreeAsync("Иванов_Иван_Петрович", TreeKind.FullTree);
+
+        Assert.Equal([TreeKind.Ancestors], tree.SupportedKinds);
+        Assert.Equal(TreeKind.Ancestors, tree.TreeKind);
+    }
+
+    [Fact]
+    public async Task Page_tree_is_not_found_when_all_kinds_are_disabled()
+    {
+        await using var ts = await TestServices.CreateAsync();
+        await UpdateAsync(ts, vm => vm.TreeKinds = null);
+        var svc = ts.Get<Bonsai.Areas.Front.Logic.PagePresenterService>();
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageTreeAsync("Иванов_Иван_Петрович"));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageTreeAsync("Иванов_Иван_Петрович", TreeKind.FullTree));
     }
 }
 

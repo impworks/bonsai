@@ -64,7 +64,8 @@ public static class AppDbContextHelper
                     {
                         Title = "Bonsai",
                         AllowGuests = false,
-                        AllowRegistration = true
+                        AllowRegistration = true,
+                        TreeKinds = TreeKind.FullTree
                     }
                 )
             });

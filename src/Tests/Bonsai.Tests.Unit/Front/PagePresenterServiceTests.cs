@@ -120,9 +120,9 @@ public class PagePresenterServiceTests
         await using var ts = await TestServices.CreateAsync();
         var svc = ts.Get<PagePresenterService>();
 
-        // explicit kinds: the default config of a fresh database enables none (see DynamicConfigTests)
-        var tree = await svc.GetPageTreeAsync(RootKey, TreeKind.CloseFamily);
-        Assert.Equal(TreeKind.CloseFamily, tree.TreeKind);
+        // the default config of a fresh database enables the full tree (see DynamicConfigTests)
+        var tree = await svc.GetPageTreeAsync(RootKey, TreeKind.FullTree);
+        Assert.Equal(TreeKind.FullTree, tree.TreeKind);
         Assert.Equal(SeedPages.Root, tree.Title);
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GetPageTreeAsync("Барсик", TreeKind.FullTree));

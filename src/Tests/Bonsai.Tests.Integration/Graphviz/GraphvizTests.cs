@@ -185,7 +185,7 @@ public class TreeLayoutJobTests
     }
 
     /// <summary>
-    /// The default dynamic config of a fresh database has TreeKinds = 0 (the app enables all kinds
+    /// The default dynamic config of a fresh database only enables the full tree (the app enables all kinds
     /// in its "PrepareConfig" startup task in demo mode). Do the same here.
     /// </summary>
     private static async Task EnableAllTreeKindsAsync(TestServices ts)

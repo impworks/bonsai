@@ -86,10 +86,12 @@ public class PagePresenterService
                                  .Where(x => configValue.HasFlag(x))
                                  .ToList();
 
-        if (kind == null)
-            kind = supportedKinds.Count > 0 ? supportedKinds.First() : throw new KeyNotFoundException();
-        else if (!Enum.IsDefined(kind.Value))
+        if (kind != null && !Enum.IsDefined(kind.Value))
             throw new KeyNotFoundException();
+
+        // a disabled kind (e.g. the default FullTree) falls back to the first enabled one; no kinds at all means no tree (404)
+        if (kind == null || !supportedKinds.Contains(kind.Value))
+            kind = supportedKinds.Count > 0 ? supportedKinds.First() : throw new KeyNotFoundException();
 
         var page = await FindPageAsync(key);
         if(page.Type != PageType.Person)
