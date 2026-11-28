@@ -9,6 +9,14 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bonsai.Tests.Common" />
+    <InternalsVisibleTo Include="Bonsai.Tests.Unit" />
+    <InternalsVisibleTo Include="Bonsai.Tests.Integration" />
+    <InternalsVisibleTo Include="Bonsai.Tests.UI" />
+    <InternalsVisibleTo Include="Bonsai.Tests.Search" />
+  </ItemGroup>
+
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <NoWarn>1701;1702;1998;8524</NoWarn>
   </PropertyGroup>

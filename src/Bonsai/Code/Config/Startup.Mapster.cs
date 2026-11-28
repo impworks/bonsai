@@ -12,6 +12,14 @@ public partial class Startup
     /// </summary>
     private void ConfigureMapster(IServiceCollection services)
     {
+        services.AddSingleton(CreateMapper());
+    }
+
+    /// <summary>
+    /// Creates the mapper with all known mappings registered and compiled.
+    /// </summary>
+    public static IMapper CreateMapper()
+    {
         var config = new TypeAdapterConfig
         {
             RequireExplicitMapping = true,
@@ -21,8 +29,6 @@ public partial class Startup
             map.Configure(config);
 
         config.Compile();
-        var mapper = new Mapper(config);
-
-        services.AddSingleton<IMapper>(mapper);
+        return new Mapper(config);
     }
 }

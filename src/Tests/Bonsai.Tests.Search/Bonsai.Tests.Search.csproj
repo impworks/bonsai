@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fulltext search tests. Common settings and test packages come from src/Tests/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bonsai\Bonsai.csproj" />
+    <ProjectReference Include="..\Bonsai.Tests.Common\Bonsai.Tests.Common.csproj" />
+  </ItemGroup>
+
+</Project>

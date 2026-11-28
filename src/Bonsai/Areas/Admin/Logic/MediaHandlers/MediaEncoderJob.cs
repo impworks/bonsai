@@ -36,11 +36,11 @@ public class MediaEncoderJob: JobBase<Guid>
     #region Video encoding
 
     /// <summary>
-    /// Returns the path to a FFMpeg executable.
+    /// Returns the path to a FFMpeg executable: a local copy in "External/ffmpeg" or the one on PATH.
     /// </summary>
     private string GetFFPath(string executable)
     {
-        return Path.Combine(_env.ContentRootPath, "External", "ffmpeg", executable);
+        return ExternalToolHelper.GetPath(_env.ContentRootPath, "ffmpeg", executable);
     }
 
     /// <summary>

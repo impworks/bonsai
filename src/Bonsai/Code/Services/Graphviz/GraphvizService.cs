@@ -4,10 +4,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Bonsai.Code.Utils.Helpers;
 using Microsoft.AspNetCore.Hosting;
 using Newtonsoft.Json;
 
@@ -116,7 +116,7 @@ public class GraphvizService: IGraphvizService
     /// <summary>
     /// Reads the concatenated JSON documents dot writes, one per graph.
     /// </summary>
-    private static List<GraphvizLayout> Parse(TextReader output)
+    internal static List<GraphvizLayout> Parse(TextReader output)
     {
         var results = new List<GraphvizLayout>();
         var serializer = new JsonSerializer();
@@ -177,10 +177,7 @@ public class GraphvizService: IGraphvizService
         if (_dotPath != null)
             return _dotPath;
 
-        var executable = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "dot.exe" : "dot";
-        var local = Path.Combine(_env.ContentRootPath, "External", "graphviz", executable);
-
-        return _dotPath = File.Exists(local) ? local : "dot";
+        return _dotPath = ExternalToolHelper.GetPath(_env.ContentRootPath, "graphviz", "dot");
     }
 
     #endregion

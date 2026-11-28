@@ -23,14 +23,21 @@ namespace Bonsai.Data.Utils.Seed;
 /// </summary>
 public class SeedContext
 {
-    public SeedContext(AppDbContext db, string rootPath = null)
+    /// <param name="db">Database context to populate.</param>
+    /// <param name="rootPath">Folder with seed files (descriptions, facts, sample media). Defaults to "Data/Utils/Seed" in the current directory.</param>
+    /// <param name="mediaPath">Folder to copy media files into. Defaults to "wwwroot/media" in the current directory.</param>
+    public SeedContext(AppDbContext db, string rootPath = null, string mediaPath = null)
     {
         _db = db;
-        _rootPath = StringHelper.Coalesce(rootPath, Path.Combine(Path.GetFullPath(Directory.GetCurrentDirectory()), "Data", "Utils", "Seed"));
+
+        var currentDir = Path.GetFullPath(Directory.GetCurrentDirectory());
+        _rootPath = StringHelper.Coalesce(rootPath, Path.Combine(currentDir, "Data", "Utils", "Seed"));
+        _mediaPath = StringHelper.Coalesce(mediaPath, Path.Combine(currentDir, "wwwroot", "media"));
     }
 
     private readonly AppDbContext _db;
     private readonly string _rootPath;
+    private readonly string _mediaPath;
 
     /// <summary>
     /// Creates a new page.
@@ -271,7 +278,7 @@ public class SeedContext
         var key = PageHelper.GetMediaKey(id);
         var newName = key + Path.GetExtension(source);
         var sourcePath = Path.Combine(_rootPath, "Media", source);
-        var diskPath = Path.Combine(Path.GetFullPath(Directory.GetCurrentDirectory()), "wwwroot", "media", newName);
+        var diskPath = Path.Combine(_mediaPath, newName);
         var webPath = "~/media/" + newName;
 
         Directory.CreateDirectory(Path.GetDirectoryName(diskPath));

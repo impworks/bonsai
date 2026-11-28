@@ -293,7 +293,7 @@ src/Bonsai/wwwroot/assets/scripts/
 src/Bonsai/wwwroot/assets/fonts/
 src/Bonsai/wwwroot/media/
 
-src/Bonsai/External/**/*.*
+src/Bonsai/External/
 src/Bonsai/Logs/**/*.*
 
 src/Bonsai/appsettings.Development.json
@@ -302,3 +302,5 @@ src/Bonsai/appsettings.Staging.json
 src/Bonsai/App_Data/
 
 src/Bonsai/.claude/settings.local.json
+# Test run output (TRX, Playwright traces)
+TestResults/

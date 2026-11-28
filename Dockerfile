@@ -15,12 +15,10 @@ ARG TARGETARCH
 ARG TARGETVARIANT
 
 WORKDIR /build
-ADD src/Bonsai.sln .
 ADD src/Bonsai/Bonsai.csproj Bonsai/
-ADD src/Bonsai.Tests.Search/Bonsai.Tests.Search.csproj Bonsai.Tests.Search/
 
 RUN --mount=type=cache,id=nuget-$TARGETARCH$TARGETVARIANT,sharing=locked,target=/root/.nuget/packages \
-    dotnet restore -a ${TARGETARCH/amd64/x64}
+    dotnet restore Bonsai/Bonsai.csproj -a ${TARGETARCH/amd64/x64}
 COPY --from=node /build .
 
 RUN --mount=type=cache,id=nuget-$TARGETARCH$TARGETVARIANT,sharing=locked,target=/root/.nuget/packages \
