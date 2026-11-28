@@ -134,7 +134,13 @@ public class ValidatorCore
     private void CheckLoops(RelationContext context, Guid pageId)
     {
         var isLoopFound = false;
-        var visited = context.Pages.ToDictionary(x => x.Key, x => false);
+
+        // pages on the current DFS path: reaching one of them again means a loop
+        var onPath = new HashSet<Guid>();
+
+        // pages whose ancestors are fully checked: reaching them again via another path is fine
+        var finished = new HashSet<Guid>();
+
         CheckLoopsInternal(pageId);
 
         void CheckLoopsInternal(Guid id)
@@ -142,7 +148,7 @@ public class ValidatorCore
             if (isLoopFound || !context.Relations.ContainsKey(id))
                 return;
 
-            visited[id] = true;
+            onPath.Add(id);
 
             foreach (var rel in context.Relations[id])
             {
@@ -152,15 +158,21 @@ public class ValidatorCore
                 if (isLoopFound)
                     return;
 
-                if (visited[rel.DestinationId])
+                if (onPath.Contains(rel.DestinationId))
                 {
                     isLoopFound = true;
                     Error(Texts.Admin_Validation_Page_ParentLoop, rel.DestinationId, pageId);
                     return;
                 }
 
+                if (finished.Contains(rel.DestinationId))
+                    continue;
+
                 CheckLoopsInternal(rel.DestinationId);
             }
+
+            onPath.Remove(id);
+            finished.Add(id);
         }
     }
 

@@ -237,7 +237,7 @@ public class ValidatorCoreTests
         Assert.Empty(Validate(b, kid, dad, mom, grandpa).Errors);
     }
 
-    [Fact(Skip = "BUG: ValidatorCore.CheckLoops (ValidatorCore.cs:145-155) never un-marks visited pages, so two paths to a shared ancestor (pedigree collapse, e.g. a marriage of cousins) are reported as a parent loop")]
+    [Fact]
     public async Task Shared_ancestor_through_two_parents_is_not_a_loop()
     {
         var b = await RelationContextBuilder.CreateAsync();
