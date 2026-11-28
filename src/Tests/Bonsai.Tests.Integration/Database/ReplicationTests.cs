@@ -39,7 +39,9 @@ public class ReplicationTests(PostgresFixture pg)
         typeof(Bonsai.Data.Models.Media), typeof(MediaTag), typeof(Page), typeof(PageAlias), typeof(PageDraft),
         typeof(PageReference), typeof(Relation), typeof(IdentityRole), typeof(IdentityRoleClaim<string>),
         typeof(TreeLayout), typeof(AppUser), typeof(IdentityUserClaim<string>), typeof(IdentityUserLogin<string>),
-        typeof(IdentityUserRole<string>), typeof(IdentityUserToken<string>)
+        typeof(IdentityUserRole<string>), typeof(IdentityUserToken<string>), typeof(OAuthKey),
+        typeof(OpenIddictEntityFrameworkCoreApplication), typeof(OpenIddictEntityFrameworkCoreAuthorization),
+        typeof(OpenIddictEntityFrameworkCoreScope), typeof(OpenIddictEntityFrameworkCoreToken)
     ];
 
     // values with a non-UTC offset and sub-second precision, to catch lossy timestamp conversions
@@ -155,7 +157,7 @@ public class ReplicationTests(PostgresFixture pg)
         Assert.Empty(await db.Pages.Where(x => x.NormalizedTitle == null).ToListAsync(ct));
     }
 
-    [Fact(Skip = "BUG: DatabaseReplicator.ReplicateAsync copies a hard-coded list of 19 sets and misses OAuthKeys (the MCP token signing/encryption keys persisted by OAuthKeyManager, added with the OAuthKeys migration) and the OpenIddict tables (OpenIddictApplications/Authorizations/Scopes/Tokens: dynamically registered MCP clients, consents and refresh tokens). After migrating PostgreSQL to the embedded database, new keys are generated and every MCP agent must re-register and re-authorize.")]
+    [Fact]
     public async Task Replication_copies_every_table_of_the_model()
     {
         await using var env = await ArrangeAsync();
@@ -172,6 +174,17 @@ public class ReplicationTests(PostgresFixture pg)
         }
 
         Assert.True(missing.Count == 0, "Tables not replicated:\n" + string.Join("\n", missing));
+
+        // shadow foreign keys survive the copy
+        var ct = TestContext.Current.CancellationToken;
+        var token = await target.Set<OpenIddictEntityFrameworkCoreToken>().Include(x => x.Application).Include(x => x.Authorization).SingleAsync(ct);
+        Assert.Equal("test-mcp-client", token.Application?.ClientId);
+        Assert.NotNull(token.Authorization);
+
+        var srcUploaders = (await source.Media.Select(x => new { x.Id, Uploader = EF.Property<string>(x, "UploaderId") }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Uploader);
+        var dstUploaders = (await target.Media.Select(x => new { x.Id, Uploader = EF.Property<string>(x, "UploaderId") }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Uploader);
+        Assert.Contains(env.UserId, srcUploaders.Values);
+        Assert.Equal(srcUploaders, dstUploaders);
     }
 
     [Fact]
@@ -187,10 +200,7 @@ public class ReplicationTests(PostgresFixture pg)
                         .Order(StringComparer.Ordinal)
                         .ToList();
 
-        Assert.Equal(
-            ["OAuthKeys", "OpenIddictApplications", "OpenIddictAuthorizations", "OpenIddictScopes", "OpenIddictTokens"],
-            skipped
-        );
+        Assert.Empty(skipped);
     }
 
     #region Arrange
@@ -278,14 +288,34 @@ public class ReplicationTests(PostgresFixture pg)
         db.JobStates.Add(new JobState { Id = Guid.NewGuid(), Type = "Test.Job", ArgumentsType = "System.Guid", Arguments = "\"" + root.Id + "\"", StartDate = JobStart, FinishDate = JobStart.AddMinutes(1), Success = true });
         db.TreeLayouts.Add(new TreeLayout { Id = Guid.NewGuid(), Kind = TreeKind.CloseFamily, PageId = root.Id, LayoutJson = "{\"id\":\"root\"}", GenerationDate = DateTimeOffset.Now });
 
-        // data the replicator does not know about (see Replication_copies_every_table_of_the_model)
+        // shadow foreign key (see Replication_copies_every_table_of_the_model); the user's own page photo
+        // closes the foreign key cycle AspNetUsers -> Pages -> Media -> AspNetUsers
+        Assert.NotNull(root.MainPhotoId);
+        var uploaded = await db.Media.SingleAsync(x => x.Id == root.MainPhotoId);
+        db.Entry(uploaded).Property("UploaderId").CurrentValue = user.Id;
+
+        // MCP OAuth data (see Replication_copies_every_table_of_the_model)
         db.OAuthKeys.Add(new OAuthKey { Purpose = OAuthKeyPurpose.Signing, PrivateKey = "not-a-real-key", CreatedAt = DateTimeOffset.Now });
-        db.Set<OpenIddictEntityFrameworkCoreApplication>().Add(new OpenIddictEntityFrameworkCoreApplication
+        var app = new OpenIddictEntityFrameworkCoreApplication
         {
             Id = Guid.NewGuid().ToString(),
             ClientId = "test-mcp-client",
             DisplayName = "Test MCP client",
             ClientType = "public"
+        };
+        var auth = new OpenIddictEntityFrameworkCoreAuthorization { Id = Guid.NewGuid().ToString(), Application = app, Subject = user.Id, Status = "valid", Type = "permanent" };
+        db.Set<OpenIddictEntityFrameworkCoreApplication>().Add(app);
+        db.Set<OpenIddictEntityFrameworkCoreAuthorization>().Add(auth);
+        db.Set<OpenIddictEntityFrameworkCoreScope>().Add(new OpenIddictEntityFrameworkCoreScope { Id = Guid.NewGuid().ToString(), Name = "test-scope" });
+        db.Set<OpenIddictEntityFrameworkCoreToken>().Add(new OpenIddictEntityFrameworkCoreToken
+        {
+            Id = Guid.NewGuid().ToString(),
+            Application = app,
+            Authorization = auth,
+            Subject = user.Id,
+            Status = "valid",
+            Type = "refresh_token",
+            ReferenceId = "test-reference"
         });
 
         await db.SaveChangesAsync();

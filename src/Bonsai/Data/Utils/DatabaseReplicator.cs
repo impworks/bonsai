@@ -1,9 +1,11 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Bonsai.Code.Services.Config;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Bonsai.Data.Utils;
 
@@ -40,7 +42,11 @@ public static class DatabaseReplicator
         var newCtx = GetContext(true, config);
         await AppDbContextHelper.EnsureDatabaseCreatedAsync(newCtx);
 
+        // one connection for the whole copy, so that the pragma applies to every insert:
+        // tables are saved one by one and the foreign keys may form cycles (user -> page -> photo -> uploader)
+        await newCtx.Database.OpenConnectionAsync();
         await newCtx.Database.ExecuteSqlAsync($"PRAGMA foreign_keys = 0");
+        await using var transaction = await newCtx.Database.BeginTransactionAsync();
 
         await ReplicateEntriesAsync(x => x.Changes);
         await ReplicateEntriesAsync(x => x.DynamicConfig);
@@ -61,13 +67,30 @@ public static class DatabaseReplicator
         await ReplicateEntriesAsync(x => x.UserLogins);
         await ReplicateEntriesAsync(x => x.UserRoles);
         await ReplicateEntriesAsync(x => x.UserTokens);
+        await ReplicateEntriesAsync(x => x.OAuthKeys);
+        await ReplicateEntriesAsync(x => x.Set<OpenIddictEntityFrameworkCoreApplication>());
+        await ReplicateEntriesAsync(x => x.Set<OpenIddictEntityFrameworkCoreAuthorization>());
+        await ReplicateEntriesAsync(x => x.Set<OpenIddictEntityFrameworkCoreScope>());
+        await ReplicateEntriesAsync(x => x.Set<OpenIddictEntityFrameworkCoreToken>());
 
-        await newCtx.SaveChangesAsync();
+        await transaction.CommitAsync();
+        await newCtx.Database.ExecuteSqlAsync($"PRAGMA foreign_keys = 1");
+        await newCtx.Database.CloseConnectionAsync();
 
         async Task ReplicateEntriesAsync<T>(Func<AppDbContext, DbSet<T>> setGetter) where T: class
         {
-            var items = await setGetter(oldCtx).AsNoTracking().ToListAsync();
-            setGetter(newCtx).AddRange(items);
+            // tracked query + copying entry values preserves shadow foreign keys (e.g. Media.UploaderId, OpenIddict references)
+            var items = await setGetter(oldCtx).ToListAsync();
+            foreach (var item in items)
+            {
+                var oldEntry = oldCtx.Entry(item);
+                var newEntry = newCtx.Add((T) oldEntry.CurrentValues.ToObject());
+                foreach (var prop in newEntry.Metadata.GetProperties().Where(x => x.IsShadowProperty()))
+                    newEntry.Property(prop.Name).CurrentValue = oldEntry.Property(prop.Name).CurrentValue;
+            }
+
+            await newCtx.SaveChangesAsync();
+            newCtx.ChangeTracker.Clear();
         }
     }
 
