@@ -122,28 +122,58 @@ public class MediaManagerService
     /// </summary>
     public async Task<MediaUploadResultVM> UploadAsync(MediaUploadRequestVM vm, IFormFile file, IFormFile preview, ClaimsPrincipal principal, bool isAIGenerated = false)
     {
+        await using var source = file.OpenReadStream();
+        return await UploadAsync(vm, source, file.FileName, preview, principal, isAIGenerated);
+    }
+
+    /// <summary>
+    /// Uploads a new media file from a raw stream.
+    /// The file type is detected from the content, the file name is only used for the title.
+    /// </summary>
+    public async Task<MediaUploadResultVM> UploadAsync(MediaUploadRequestVM vm, Stream source, string sourceFileName, IFormFile preview, ClaimsPrincipal principal, bool isAIGenerated = false)
+    {
         var id = Guid.NewGuid();
         var key = PageHelper.GetMediaKey(id);
 
-        var handler = _mediaHandlers.FirstOrDefault(x => x.SupportedMimeTypes.Contains(file.ContentType));
+        var header = new byte[MediaTypeSniffer.HeaderSize];
+        var headerLength = await source.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+        var mimeType = MediaTypeSniffer.DetectMimeType(header.AsSpan(0, headerLength));
+
+        var handler = GetHandler(mimeType);
         if(handler == null)
             throw new UploadException(Texts.Admin_Media_UnknownFileType);
 
         var user = await _userMgr.GetUserAsync(principal, Texts.Admin_Users_NotFound);
-        var paths = await SaveUploadAsync(file, key, handler, preview);
-        var tags = await GetTagsForUploadedMedia(vm);
-        var meta = await handler.ExtractMetadataAsync(paths.LocalPath, file.ContentType);
 
-        var title = vm.UseFileNameAsTitle ? SanitizeFileName(file.FileName) : vm.Title;
+        var fileName = key + MediaTypeSniffer.GetExtension(mimeType);
+        var localPath = Path.Combine(_env.WebRootPath, "media", fileName);
+
+        List<MediaTag> tags;
+        MediaMetadata meta;
+        try
+        {
+            await SaveUploadAsync(header.AsMemory(0, headerLength), source, localPath, handler, mimeType, preview);
+            tags = await GetTagsForUploadedMedia(vm);
+            meta = await handler.ExtractMetadataAsync(localPath, mimeType);
+        }
+        catch
+        {
+            // do not leave partially transferred or unprocessable files behind
+            // (e.g. client disconnected, size limit exceeded, broken image)
+            DeleteUploadedFiles(localPath);
+            throw;
+        }
+
+        var title = vm.UseFileNameAsTitle ? SanitizeFileName(sourceFileName) : vm.Title;
         var media = new Media
         {
             Id = id,
             Key = key,
             Type = handler.MediaType,
-            MimeType = file.ContentType,
+            MimeType = mimeType,
             Title = title,
             NormalizedTitle = PageHelper.NormalizeTitle(title),
-            FilePath = paths.UrlPath,
+            FilePath = $"~/media/{fileName}",
             UploadDate = DateTimeOffset.Now,
             Uploader = user,
             IsProcessed = handler.IsImmediate,
@@ -326,7 +356,7 @@ public class MediaManagerService
     /// <summary>
     /// Tags the whole image with the corresponding page.
     /// </summary>
-    public async Task TryAddMainPhotoTagAsync(Media media, Page page, ClaimsPrincipal principal)
+    public async Task TryAddMainPhotoTagAsync(Media media, Page page, ClaimsPrincipal principal, bool isAIGenerated = false)
     {
         if (media == null || media.Tags.Any())
             return;
@@ -338,7 +368,7 @@ public class MediaManagerService
             Coordinates = "0;0;1;1"
         };
         vm.DepictedEntities = JsonConvert.SerializeObject(new[] {tag});
-        await UpdateAsync(vm, principal);
+        await UpdateAsync(vm, principal, isAIGenerated: isAIGenerated);
     }
 
     #endregion
@@ -446,23 +476,19 @@ public class MediaManagerService
     /// <summary>
     /// Saves an uploaded file to disk.
     /// </summary>
-    private async Task<(string LocalPath, string UrlPath)> SaveUploadAsync(IFormFile file, string key, IMediaHandler handler, IFormFile preview = null)
+    private async Task SaveUploadAsync(ReadOnlyMemory<byte> header, Stream source, string filePath, IMediaHandler handler, string mimeType, IFormFile preview = null)
     {
-        var mediaFolderPath = Path.Combine(_env.WebRootPath, "media");
-        Directory.CreateDirectory(mediaFolderPath);
-
-        var ext = Path.GetExtension(file.FileName);
-        var fileName = key + ext;
-        var filePath = Path.Combine(mediaFolderPath, fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
 
         await using (var localStream = new FileStream(filePath, FileMode.CreateNew))
-        await using (var sourceStream = file.OpenReadStream())
-            await sourceStream.CopyToAsync(localStream);
+        {
+            // the header has already been consumed from the source stream for type detection
+            await localStream.WriteAsync(header);
+            await source.CopyToAsync(localStream);
+        }
 
         using (var frame = await GetPreviewFrameAsync())
             await MediaHandlerHelper.CreateThumbnailsAsync(filePath, frame);
-
-        return (filePath, $"~/media/{fileName}");
 
         async Task<Image> GetPreviewFrameAsync()
         {
@@ -479,8 +505,34 @@ public class MediaManagerService
                 }
             }
 
-            return await handler.ExtractThumbnailAsync(filePath, file.ContentType);
+            return await handler.ExtractThumbnailAsync(filePath, mimeType);
         }
+    }
+
+    /// <summary>
+    /// Removes the uploaded file and its thumbnails, ignoring any errors.
+    /// </summary>
+    private void DeleteUploadedFiles(string filePath)
+    {
+        foreach (var size in Enum.GetValues<MediaSize>())
+        {
+            try
+            {
+                File.Delete(MediaPresenterService.GetSizedMediaPath(filePath, size));
+            }
+            catch
+            {
+                // best effort: the original exception is more important
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the handler for the specified MIME type.
+    /// </summary>
+    private IMediaHandler GetHandler(string mimeType)
+    {
+        return _mediaHandlers.FirstOrDefault(x => x.SupportedMimeTypes.Contains(mimeType));
     }
 
     /// <summary>
