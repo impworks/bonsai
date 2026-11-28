@@ -85,7 +85,7 @@ public class DatabaseReplicatorTests
         Assert.False(DatabaseReplicator.IsReplicationPending(Config(true, $"data source={path}", PostgresConnection)));
     }
 
-    [Fact(Skip = "BUG: the greedy 'Data Source=(?<path>.+)(;|$)' regex in DatabaseReplicator.cs:22 captures the following options, so an existing file followed by ';Cache=Shared' is not found and replication is reported as pending")]
+    [Fact]
     public void Options_after_the_data_source_are_ignored()
     {
         using var dir = new TempDirectory("replicator");
@@ -95,7 +95,7 @@ public class DatabaseReplicatorTests
         Assert.False(DatabaseReplicator.IsReplicationPending(Config(true, $"Data Source={path};Cache=Shared", PostgresConnection)));
     }
 
-    [Fact(Skip = "BUG: the greedy 'Data Source=' regex in DatabaseReplicator.cs:22 captures ';Pooling=False' too, so ':memory:' is not recognized and Directory.CreateDirectory(\"\") throws")]
+    [Fact]
     public void In_memory_database_with_options_is_not_pending()
     {
         Assert.False(DatabaseReplicator.IsReplicationPending(Config(true, "Data Source=:memory:;Pooling=False", PostgresConnection)));

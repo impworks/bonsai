@@ -1,8 +1,8 @@
 ﻿using System;
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Bonsai.Code.Services.Config;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bonsai.Data.Utils;
@@ -17,20 +17,14 @@ public static class DatabaseReplicator
         if (config.UseEmbeddedDatabase == false || string.IsNullOrEmpty(config.EmbeddedDatabase))
             return false;
 
-        var pathMatch = Regex.Match(
-            config.EmbeddedDatabase,
-            "Data Source=(?<path>.+)(;|$)",
-            RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase
-        );
-
-        if (pathMatch.Success == false)
+        var connStr = new SqliteConnectionStringBuilder(config.EmbeddedDatabase);
+        var path = connStr.DataSource;
+        if (string.IsNullOrEmpty(path) || path == ":memory:" || connStr.Mode == SqliteOpenMode.Memory || File.Exists(path))
             return false;
 
-        var path = pathMatch.Groups["path"].Value;
-        if (path == ":memory:" || File.Exists(path))
-            return false;
-
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
 
         return !string.IsNullOrEmpty(config.Database);
     }
