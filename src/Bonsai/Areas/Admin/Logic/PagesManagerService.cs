@@ -128,10 +128,11 @@ public class PagesManagerService
         page.Id = Guid.NewGuid();
         page.CreationDate = DateTimeOffset.Now;
         page.MainPhoto = await FindMainPhotoAsync(vm.MainPhotoKey);
-        page.LivingBeingOverview = MapLivingBeingOverview(vm);
         page.NormalizedTitle = PageHelper.NormalizeTitle(page.Title);
 
         await _validator.ValidateAsync(page, vm.Facts);
+
+        page.LivingBeingOverview = MapLivingBeingOverview(vm);
 
         var changeset = await GetChangesetAsync(null, _mapper.Map<PageEditorVM>(page), page.Id, principal, null, isAIGenerated);
         _db.Changes.Add(changeset);
@@ -639,7 +640,7 @@ public class PagesManagerService
         overview.BirthDate = json["Birth.Date"]?["Value"]?.Value<string>();
         overview.DeathDate = json["Death.Date"]?["Value"]?.Value<string>();
         overview.IsDead = json["Death.Date"] is not null;
-        overview.Gender = json["Bio.Gender"]?["IsMale"]?.Value<bool?>() == true;
+        overview.Gender = json["Bio.Gender"]?["IsMale"]?.Value<bool?>();
 
         if (vm.Type is PageType.Person)
         {

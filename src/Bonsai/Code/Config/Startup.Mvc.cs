@@ -55,7 +55,6 @@ public partial class Startup
 
         services.AddSession();
 
-        services.AddSingleton<IActionContextAccessor, ActionContextAccessor>();
         services.AddScoped<IUrlHelper>(x =>
         {
             var httpAcc = x.GetService<IHttpContextAccessor>();

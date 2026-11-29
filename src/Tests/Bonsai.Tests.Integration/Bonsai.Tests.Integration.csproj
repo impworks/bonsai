@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Integration tests: graphviz, ffmpeg, PostgreSQL migrations and replication (Testcontainers),
+    HTTP smoke tests against the in-process app (BonsaiAppFactory on TestServer).
+    Missing tools fail the run in CI and skip the test locally (see ExternalTools).
+    Common settings and test packages come from src/Tests/Directory.Build.props.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bonsai\Bonsai.csproj" />
+    <ProjectReference Include="..\Bonsai.Tests.Common\Bonsai.Tests.Common.csproj" />
+  </ItemGroup>
+
+</Project>

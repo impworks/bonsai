@@ -497,7 +497,7 @@ public class MediaManagerService
                 try
                 {
                     await using var previewStream = preview.OpenReadStream();
-                    return await Image.LoadAsync(previewStream);
+                    return await MediaHandlerHelper.LoadImageAsync(previewStream);
                 }
                 catch
                 {

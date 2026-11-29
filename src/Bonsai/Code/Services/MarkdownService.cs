@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -94,14 +95,17 @@ public class MarkdownService
         var keys = MediaRegex.Matches(html)
                              .Select(x => x.Groups["key"].Value)
                              .Distinct()
-                             .ToDictionary(x => x, PageHelper.GetMediaId);
+                             .ToDictionary(x => x, TryGetMediaId);
 
         if (!keys.Any())
             return html;
 
+        // malformed keys cannot exist in the database: they are rendered as "media not found"
+        var ids = keys.Values.Where(x => x != null).Select(x => x.Value).ToList();
+
         var existingMedia = await _db.Media
                                      .AsNoTracking()
-                                     .Where(x => keys.Values.Contains(x.Id))
+                                     .Where(x => ids.Contains(x.Id))
                                      .ToDictionaryAsync(x => x.Key, x => x.FilePath);
 
         string Wrapper(string classes, string body) => $@"<div class=""media-wrapper-inline {classes}"">{body}</div>";
@@ -213,6 +217,25 @@ public class MarkdownService
 
         var classes = (sizeClass ?? MediaSizeClasses[0]) + " " + (alignClass ?? MediaAlignmentClasses[0]);
         return (classes, descr, false);
+    }
+
+    /// <summary>
+    /// Returns the media ID for a key, or null if the key is malformed.
+    /// </summary>
+    private static Guid? TryGetMediaId(string key)
+    {
+        try
+        {
+            return PageHelper.GetMediaId(key);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

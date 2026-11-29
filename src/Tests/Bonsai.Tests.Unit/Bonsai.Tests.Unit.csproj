@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests: pure logic and services on a private SQLite in-memory database (TestDatabase / TestServices).
+    Common settings and test packages (xunit.v3, NSubstitute, Test.Sdk) come from src/Tests/Directory.Build.props.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bonsai\Bonsai.csproj" />
+    <ProjectReference Include="..\Bonsai.Tests.Common\Bonsai.Tests.Common.csproj" />
+  </ItemGroup>
+
+</Project>

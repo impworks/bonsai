@@ -16,6 +16,7 @@
 
     @RenderBody()
 
+    @await Html.PartialAsync("~/Areas/Common/Views/JsLocalization.cshtml")
     <script src="@Url.Content("~/assets/scripts/vendor-common.js")"></script>
     <script src="@Url.Content("~/assets/scripts/common.js")"></script>
     <script src="@Url.Content("~/assets/scripts/front.js")"></script>

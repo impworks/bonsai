@@ -28,6 +28,7 @@ public class BackgroundJobService: IHostedService, IBackgroundJobService
         _logger = logger;
             
         _jobs = new ConcurrentDictionary<Guid, JobDescriptor>();
+        _startedJobIds = new ConcurrentDictionary<Guid, bool>();
     }
         
     private readonly IServiceScopeFactory _scopeFactory;
@@ -37,13 +38,24 @@ public class BackgroundJobService: IHostedService, IBackgroundJobService
     private readonly ConcurrentDictionary<Guid, JobDescriptor> _jobs;
 
     /// <summary>
+    /// IDs of the jobs created by this process before the pending jobs are loaded (e.g. queued by startup tasks),
+    /// so that they are not started again. Not needed (and not filled) afterwards.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, bool> _startedJobIds;
+    private volatile bool _arePendingJobsLoaded;
+
+    /// <summary>
     /// Starts the job supervisor service.
     /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await _startup.WaitForStartup();
 
-        foreach (var def in await LoadPendingJobsAsync())
+        var pending = await LoadPendingJobsAsync();
+        _arePendingJobsLoaded = true;
+        _startedJobIds.Clear();
+
+        foreach (var def in pending)
             StartJob(def);
     }
 
@@ -129,6 +141,10 @@ public class BackgroundJobService: IHostedService, IBackgroundJobService
         var result = new List<JobDescriptor>();
         foreach (var state in states)
         {
+            // already started by this process (e.g. queued by a startup task)
+            if (_startedJobIds.ContainsKey(state.Id))
+                continue;
+
             var jscope = _scopeFactory.CreateScope();
             var jdi = jscope.ServiceProvider;
             var jobType = Type.GetType(state.Type)!;
@@ -172,6 +188,10 @@ public class BackgroundJobService: IHostedService, IBackgroundJobService
             Arguments = jb.Args != null ? JsonConvert.SerializeObject(jb.Args) : null,
             ArgumentsType = jb.Args?.GetType().FullName,
         };
+        // registered before saving, so that a concurrent LoadPendingJobsAsync never sees it as pending
+        if (!_arePendingJobsLoaded)
+            _startedJobIds.TryAdd(state.Id, true);
+
         var db = di.GetRequiredService<AppDbContext>();
         db.JobStates.Add(state);
         await db.SaveChangesAsync();

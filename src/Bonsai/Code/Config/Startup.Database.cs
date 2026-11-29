@@ -61,6 +61,8 @@ public partial class Startup
         var scope = app.ApplicationServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
         var sp = scope.ServiceProvider;
         var demoCfg = Configuration.DemoMode ?? new DemoModeConfig(); // all false
+        var seedPath = Path.Combine(Environment.ContentRootPath, "Data", "Utils", "Seed");
+        var mediaPath = Path.Combine(Environment.WebRootPath, "media");
 
         if (DatabaseReplicator.IsReplicationPending(Configuration.ConnectionStrings))
         {
@@ -90,7 +92,7 @@ public partial class Startup
                 startupService.AddTask(
                     "DatabaseClear",
                     Texts.Startup_Task_DatabaseCleanup,
-                    () => SeedData.ClearPreviousDataAsync(sp.GetService<AppDbContext>())
+                    () => SeedData.ClearPreviousDataAsync(sp.GetService<AppDbContext>(), mediaPath)
                 );
             }
 
@@ -102,7 +104,7 @@ public partial class Startup
                     async () =>
                     {
                         if (demoCfg.CreateDefaultPages)
-                            await SeedData.EnsureSampleDataSeededAsync(sp.GetService<AppDbContext>());
+                            await SeedData.EnsureSampleDataSeededAsync(sp.GetService<AppDbContext>(), seedPath, mediaPath);
 
                         if (demoCfg.CreateDefaultAdmin)
                             await SeedData.EnsureDefaultUserCreatedAsync(sp.GetService<UserManager<AppUser>>(), demoCfg.EffectiveAdminEmail, demoCfg.EffectiveAdminPassword);

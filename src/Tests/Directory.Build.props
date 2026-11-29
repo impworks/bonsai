@@ -1,0 +1,39 @@
+<Project>
+  <!-- Shared settings for all test projects under src/Tests -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>$(NoWarn);1701;1702;1998;8524;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- Test projects (everything except the shared helper library) -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Bonsai.Tests.Common'">
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Bonsai.Tests.Common'">
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <Content Include="$(MSBuildThisFileDirectory)xunit.runner.json" CopyToOutputDirectory="PreserveNewest" Link="xunit.runner.json" />
+
+    <!-- Sets en-US culture, locale and JSON defaults before any test runs (see TestCulture) -->
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\TestModuleInitializer.cs" Link="Shared\TestModuleInitializer.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Bonsai.Tests.Common'">
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- ImageSharp comes in transitively from Bonsai, so the same audited advisories apply -->
+  <Import Project="$(MSBuildThisFileDirectory)..\Bonsai\ImageSharpAudit.props" />
+</Project>

@@ -36,11 +36,11 @@ public class MediaEncoderJob: JobBase<Guid>
     #region Video encoding
 
     /// <summary>
-    /// Returns the path to a FFMpeg executable.
+    /// Returns the path to a FFMpeg executable: a local copy in "External/ffmpeg" or the one on PATH.
     /// </summary>
     private string GetFFPath(string executable)
     {
-        return Path.Combine(_env.ContentRootPath, "External", "ffmpeg", executable);
+        return ExternalToolHelper.GetPath(_env.ContentRootPath, "ffmpeg", executable);
     }
 
     /// <summary>
@@ -75,11 +75,13 @@ public class MediaEncoderJob: JobBase<Guid>
         var position = (int) ((duration ?? 0) / 2);
 
         var screenPath = Path.ChangeExtension(path, ".jpg");
-        await ProcessHelper.InvokeAsync(GetFFPath("ffmpeg"), $@"-i ""{path}"" -y -vframes 1 -ss {position} ""{screenPath}""", token);
+        var exitCode = await ProcessHelper.InvokeAsync(GetFFPath("ffmpeg"), $@"-i ""{path}"" -y -vframes 1 -ss {position} ""{screenPath}""", token);
+        if (exitCode != 0)
+            _logger.Warning($"Thumbnail extraction exited with code {exitCode}.");
 
         _logger.Information("Thumbnail extraction completed.");
 
-        using var img = await Image.LoadAsync(screenPath, token);
+        using var img = await MediaHandlerHelper.LoadImageAsync(screenPath, token);
         await MediaHandlerHelper.CreateThumbnailsAsync(screenPath, img, token);
 
         File.Delete(screenPath);
@@ -98,7 +100,26 @@ public class MediaEncoderJob: JobBase<Guid>
         _logger.Information($"Conversion started for video file: {inputPath}");
 
         var args = $@"-i ""{inputPath}"" -f mp4 -vcodec libx264 -preset fast -profile:v main -acodec aac -hide_banner -movflags +faststart -threads 0 ""{outputPath}""";
-        await ProcessHelper.InvokeAsync(GetFFPath("ffmpeg"), args, token);
+        try
+        {
+            await ProcessHelper.InvokeCheckedAsync(GetFFPath("ffmpeg"), args, token);
+        }
+        catch
+        {
+            // keep the original upload, only remove the incomplete output so that a retry is possible
+            _logger.Error($"Conversion failed for video file: {inputPath}");
+            try
+            {
+                if (File.Exists(outputPath))
+                    File.Delete(outputPath);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, $"Failed to remove incomplete output file: {outputPath}");
+            }
+            throw;
+        }
+
         File.Delete(inputPath);
 
         _logger.Information("Video conversion completed.");

@@ -35,7 +35,7 @@ public class PhotoMediaHandler: IMediaHandler
     /// </summary>
     public async Task<Image> ExtractThumbnailAsync(string path, string mime)
     {
-        return await Image.LoadAsync(path);
+        return await MediaHandlerHelper.LoadImageAsync(path);
     }
 
     /// <summary>
@@ -45,7 +45,7 @@ public class PhotoMediaHandler: IMediaHandler
     {
         try
         {
-            using var image = await Image.LoadAsync(path);
+            using var image = await MediaHandlerHelper.LoadImageAsync(path);
             var exif = image.Metadata.ExifProfile;
             var dateRaw = exif.Values?.FirstOrDefault(x => x.Tag == ExifTag.DateTimeOriginal)?.GetValue();
 

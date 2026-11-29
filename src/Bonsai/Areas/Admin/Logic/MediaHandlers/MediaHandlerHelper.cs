@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Bonsai.Areas.Front.Logic;
@@ -7,6 +8,7 @@ using Bonsai.Code.DomainModel.Media;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Processing;
 
 namespace Bonsai.Areas.Admin.Logic.MediaHandlers;
@@ -33,9 +35,35 @@ public class MediaHandlerHelper
     /// </summary>
     private static IImageEncoder JpegEncoder = new JpegEncoder { Quality = 90 };
 
+    /// <summary>
+    /// Decoder options that only recognize JPEG and PNG.
+    /// Uploads are restricted to these formats anyway, and leaving out the other decoders
+    /// (TIFF, BMP, GIF, WebP, etc.) keeps their parsing code unreachable from user input.
+    /// </summary>
+    private static readonly DecoderOptions RestrictedDecoderOptions = new()
+    {
+        Configuration = new Configuration(new JpegConfigurationModule(), new PngConfigurationModule())
+    };
+
     #endregion
 
     #region Public methods
+
+    /// <summary>
+    /// Loads a JPEG or PNG image from a file.
+    /// </summary>
+    public static Task<Image> LoadImageAsync(string path, CancellationToken token = default)
+    {
+        return Image.LoadAsync(RestrictedDecoderOptions, path, token);
+    }
+
+    /// <summary>
+    /// Loads a JPEG or PNG image from a stream.
+    /// </summary>
+    public static Task<Image> LoadImageAsync(Stream stream, CancellationToken token = default)
+    {
+        return Image.LoadAsync(RestrictedDecoderOptions, stream, token);
+    }
 
     /// <summary>
     /// Creates thumbnails.

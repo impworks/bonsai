@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Playwright UI tests against the real app hosted in-process on Kestrel (BonsaiAppFactory with UseKestrel).
+    Common settings and test packages come from src/Tests/Directory.Build.props.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.64.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bonsai\Bonsai.csproj" />
+    <ProjectReference Include="..\Bonsai.Tests.Common\Bonsai.Tests.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.Playwright" />
+    <Using Include="Microsoft.Playwright.Assertions" Static="true" />
+  </ItemGroup>
+
+  <!--
+    The tests need the compiled front-end assets (src/Bonsai/wwwroot/assets, git-ignored).
+    Builds them with npm when they are missing, so a fresh clone needs no manual steps.
+    CI builds the assets in a separate workflow step and sets BONSAI_SKIP_ASSETS=1.
+  -->
+  <PropertyGroup>
+    <BonsaiWebProjectDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\Bonsai'))</BonsaiWebProjectDir>
+    <BonsaiAssetMarker>$(BonsaiWebProjectDir)\wwwroot\assets\scripts\front.js</BonsaiAssetMarker>
+  </PropertyGroup>
+
+  <Target Name="BuildBonsaiFrontendAssets"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(BONSAI_SKIP_ASSETS)' != '1' And !Exists('$(BonsaiAssetMarker)')">
+    <Message Importance="high" Text="Front-end assets are missing: running npm in $(BonsaiWebProjectDir)" />
+    <Exec Command="npm ci" WorkingDirectory="$(BonsaiWebProjectDir)" Condition="!Exists('$(BonsaiWebProjectDir)\node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(BonsaiWebProjectDir)" />
+    <Error Condition="!Exists('$(BonsaiAssetMarker)')" Text="npm run build did not produce $(BonsaiAssetMarker)." />
+  </Target>
+
+</Project>

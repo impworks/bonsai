@@ -17,9 +17,12 @@ public static class SeedData
     /// <summary>
     /// Seeds sample data.
     /// </summary>
-    public static async Task EnsureSampleDataSeededAsync(AppDbContext db, string rootPath = null)
+    /// <param name="db">Database context to populate.</param>
+    /// <param name="rootPath">Folder with seed files. Defaults to "Data/Utils/Seed" in the current directory.</param>
+    /// <param name="mediaPath">Folder to copy media files into. Defaults to "wwwroot/media" in the current directory.</param>
+    public static async Task EnsureSampleDataSeededAsync(AppDbContext db, string rootPath = null, string mediaPath = null)
     {
-        var ctx = new SeedContext(db, rootPath);
+        var ctx = new SeedContext(db, rootPath, mediaPath);
 
         var root = ctx.AddPage("Иванов Иван Петрович", true, "1990.01.01", descrSource: "SampleDescription.md", factsSource: "SampleHumanFacts.json");
         root.MainPhoto = ctx.AddPhoto("1.jpg");
@@ -112,9 +115,11 @@ public static class SeedData
     /// <summary>
     /// Removes all previous records and files.
     /// </summary>
-    public static async Task ClearPreviousDataAsync(AppDbContext db)
+    /// <param name="db">Database context to clean up.</param>
+    /// <param name="mediaPath">Folder with media files to remove. Defaults to "wwwroot/media" in the current directory.</param>
+    public static async Task ClearPreviousDataAsync(AppDbContext db, string mediaPath = null)
     {
-        var mediaDir = @".\wwwroot\media";
+        var mediaDir = mediaPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "media");
         if (Directory.Exists(mediaDir))
             foreach (var file in Directory.EnumerateFiles(mediaDir))
                 File.Delete(file);

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Bonsai.Data;
 
@@ -94,7 +95,28 @@ public class AppDbContext : IdentityDbContext<AppUser>
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
             ApplyDataTimeOffsetConverter(builder);
 
+        if (Database.IsNpgsql())
+            ApplyLegacyDateTimeColumnTypes(builder);
+
         builder.Entity<IdentityPasskeyData>().HasNoKey();
+    }
+
+    /// <summary>
+    /// Pins the PostgreSQL column types of DateTime properties to the existing schema, so that the model
+    /// does not depend on the Npgsql.EnableLegacyTimestampBehavior switch (set at runtime, but not at design time).
+    /// </summary>
+    private static void ApplyLegacyDateTimeColumnTypes(ModelBuilder builder)
+    {
+        const string WithoutTimeZone = "timestamp without time zone";
+        const string WithTimeZone = "timestamp with time zone";
+
+        builder.Entity<JobState>().Property(x => x.StartDate).HasColumnType(WithoutTimeZone);
+        builder.Entity<JobState>().Property(x => x.FinishDate).HasColumnType(WithoutTimeZone);
+
+        builder.Entity<OpenIddictEntityFrameworkCoreAuthorization>().Property(x => x.CreationDate).HasColumnType(WithTimeZone);
+        builder.Entity<OpenIddictEntityFrameworkCoreToken>().Property(x => x.CreationDate).HasColumnType(WithTimeZone);
+        builder.Entity<OpenIddictEntityFrameworkCoreToken>().Property(x => x.ExpirationDate).HasColumnType(WithTimeZone);
+        builder.Entity<OpenIddictEntityFrameworkCoreToken>().Property(x => x.RedemptionDate).HasColumnType(WithTimeZone);
     }
 
     private void ApplyDataTimeOffsetConverter(ModelBuilder builder)

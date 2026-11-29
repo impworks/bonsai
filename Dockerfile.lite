@@ -11,11 +11,10 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine as net-builder
 
 WORKDIR /build
-ADD src/Bonsai.sln .
 ADD src/Bonsai/Bonsai.csproj Bonsai/
-ADD src/Bonsai.Tests.Search/Bonsai.Tests.Search.csproj Bonsai.Tests.Search/
+ADD src/Bonsai/ImageSharpAudit.props Bonsai/
 
-RUN dotnet restore
+RUN dotnet restore Bonsai/Bonsai.csproj
 COPY --from=node /build .
 
 RUN dotnet publish Bonsai/Bonsai.csproj \

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Bonsai.Code.Services;
 using Bonsai.Code.Services.Config;
 using JetBrains.Annotations;
@@ -17,15 +17,11 @@ namespace Bonsai.Code.Config;
 [UsedImplicitly]
 public partial class Startup
 {
-    public Startup(IWebHostEnvironment env)
+    public Startup(IWebHostEnvironment env, IConfiguration config)
     {
-        var builder = new ConfigurationBuilder()
-                      .SetBasePath(env.ContentRootPath)
-                      .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
-                      .AddJsonFile($"appsettings.{env.EnvironmentName}.json", optional: true)
-                      .AddEnvironmentVariables();
-
-        Configuration = builder.Build().Get<StaticConfig>();
+        // the host configuration already includes appsettings.json, appsettings.{env}.json,
+        // environment variables and command line arguments (and allows tests to override them)
+        Configuration = config.Get<StaticConfig>();
         Environment = env;
 
         ConfigValidator.EnsureValid(Configuration);
@@ -109,7 +105,7 @@ public partial class Startup
             ForwardedHeaders = ForwardedHeaders.All,
         };
         opts.KnownProxies.Clear();
-        opts.KnownNetworks.Clear();
+        opts.KnownIPNetworks.Clear();
         return opts;
     }
 }

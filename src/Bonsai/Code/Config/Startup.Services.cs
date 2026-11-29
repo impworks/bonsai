@@ -21,6 +21,20 @@ public partial class Startup
     /// </summary>
     private void ConfigureAppServices(IServiceCollection services)
     {
+        services.AddBonsaiAppServices();
+    }
+}
+
+/// <summary>
+/// Registration of application-level services, reusable outside of Startup (e.g. in tests).
+/// </summary>
+public static class AppServicesRegistration
+{
+    /// <summary>
+    /// Registers application-level services.
+    /// </summary>
+    public static IServiceCollection AddBonsaiAppServices(this IServiceCollection services)
+    {
         services.Configure<FormOptions>(x =>
         {
             // actual value set in config via ConfigurableRequestSizeLimitFilter
@@ -67,5 +81,7 @@ public partial class Startup
         services.AddScoped<IMediaHandler, PhotoMediaHandler>();
         services.AddScoped<IMediaHandler, VideoMediaHandler>();
         services.AddScoped<IMediaHandler, PdfMediaHandler>();
+
+        return services;
     }
 }
