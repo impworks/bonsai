@@ -63,7 +63,7 @@ A family wiki and photoalbum engine.
 
 For development, you will need the following:
 
-* [.NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): the main runtime for Bonsai
+* [.NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0): the main runtime for Bonsai
 
 1. Install [NodeJS](https://nodejs.org/en/)
 2. Install [Graphviz](https://graphviz.org/download/) and extract the `bin` folder into the `External/graphviz` folder in the solution root (must contain `dot`).
