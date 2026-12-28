@@ -319,7 +319,7 @@ public class ChangesetsManagerService
                 continue;
 
             var diff = renderer.GetCustomDiff(prevData[idx].PropertyName, prevValue, nextValue)
-                       ?? new HtmlDiff.HtmlDiff(prevValue ?? "", nextValue ?? "").Build();
+                       ?? ChangesetDiffHelper.GetDiff(prevValue, nextValue);
 
             result.Add(new ChangeVM
             {

@@ -35,7 +35,7 @@ public class ChangesetsTests(UiAssemblyFixture fixture) : UiTestBase(fixture)
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Contents" })).ToBeVisibleAsync();
         var diff = page.Locator("dl.changeset");
         await Expect(diff).ToContainTextAsync("Text");
-        // HtmlDiff marks only the changed parts of the words with del/ins
+        // only the changed words are marked with del/ins
         await Expect(diff.Locator("del").First).ToBeVisibleAsync();
         await Expect(diff.Locator("ins").First).ToBeVisibleAsync();
         await Expect(diff).ToContainTextAsync("текст страницы.");
