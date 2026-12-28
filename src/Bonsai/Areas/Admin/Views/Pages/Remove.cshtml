@@ -24,7 +24,7 @@
 }
 
 <p>
-    @Html.Raw(string.Format(Texts.Admin_Pages_Remove_ConfirmationFormat, info.Entry.Title))<br />
+    @Html.Raw(string.Format(Texts.Admin_Pages_Remove_ConfirmationFormat, Html.Encode(info.Entry.Title)))<br />
 </p>
 
 <form action="@Url.Action("Remove", "Pages", new {area = "Admin"})" method="POST">

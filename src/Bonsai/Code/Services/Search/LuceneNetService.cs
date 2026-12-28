@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Bonsai.Code.Utils.Helpers;
 using Bonsai.Data.Models;
@@ -233,6 +234,7 @@ public class LuceneNetService : ISearchEngine, IAsyncDisposable
 
     /// <summary>
     /// Highlights the found value in source text.
+    /// The result is HTML: the text is encoded, the only tags are the highlighter's own.
     /// </summary>
     private string Highlight(Document doc, string field, Highlighter highlighter, bool wrap = false)
     {
@@ -241,12 +243,12 @@ public class LuceneNetService : ISearchEngine, IAsyncDisposable
             return "";
 
         using var stream = _writer.Analyzer.GetTokenStream(field, value);
-        var highlightedValue = StringHelper.Coalesce(highlighter.GetBestFragment(stream, value), value);
+        var highlightedValue = StringHelper.Coalesce(highlighter.GetBestFragment(stream, value), WebUtility.HtmlEncode(value));
         return wrap ? WrapHighlight(highlightedValue, value) : highlightedValue;
 
         string WrapHighlight(string highlighted, string actual)
         {
-            var bare = highlighted.Replace("<b>", "").Replace("</b>", "");
+            var bare = WebUtility.HtmlDecode(highlighted.Replace("<b>", "").Replace("</b>", ""));
             var startEllipsis = !actual.StartsWithPart(bare, 10);
             var endEllipsis = !actual.EndsWithPart(bare, 10);
 
@@ -261,7 +263,15 @@ public class LuceneNetService : ISearchEngine, IAsyncDisposable
     {
         var formatter = new SimpleHTMLFormatter("<b>", "</b>");
         var scorer = new QueryScorer(query);
-        return new Highlighter(formatter, scorer) { TextFragmenter = new SimpleSpanFragmenter(scorer, 150) };
+        return new Highlighter(formatter, new HtmlTextEncoder(), scorer) { TextFragmenter = new SimpleSpanFragmenter(scorer, 150) };
+    }
+
+    /// <summary>
+    /// Encodes the highlighted text as HTML: titles and descriptions are user input.
+    /// </summary>
+    private class HtmlTextEncoder : IEncoder
+    {
+        public string EncodeText(string originalText) => WebUtility.HtmlEncode(originalText);
     }
 
     #endregion

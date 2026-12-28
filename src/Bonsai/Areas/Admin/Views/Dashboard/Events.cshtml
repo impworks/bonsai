@@ -47,9 +47,11 @@
 
     string GetLink(LinkVM link)
     {
+        // the result is written with Html.Raw: the title is user input and must be encoded here
+        var title = Html.Encode(link.Title);
         return string.IsNullOrEmpty(link.Url)
-            ? $"""<span>{link.Title}</span>"""
-            : $"""<a href="{link.Url}">{link.Title}</a>""";
+            ? $"""<span>{title}</span>"""
+            : $"""<a href="{Html.Encode(link.Url)}">{title}</a>""";
     }
 }
 

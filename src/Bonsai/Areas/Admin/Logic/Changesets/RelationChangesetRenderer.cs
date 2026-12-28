@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Bonsai.Areas.Admin.ViewModels.Relations;
 using Bonsai.Code.Services;
@@ -57,7 +58,8 @@ public class RelationChangesetRenderer: IChangesetRenderer
                                    .Where(x => pageIds.Contains(x.Id))
                                    .ToDictionaryAsync(x => x.Id, x => x.Title);
 
-        Add(nameof(RelationEditorVM.DestinationId), Texts.Admin_Changesets_Relation_Destination, namesLookup.TryGetValue(data.DestinationId ?? Guid.Empty));
+        // the values are displayed as HTML: plain text ones must be encoded
+        Add(nameof(RelationEditorVM.DestinationId), Texts.Admin_Changesets_Relation_Destination, WebUtility.HtmlEncode(namesLookup.TryGetValue(data.DestinationId ?? Guid.Empty)));
         Add(nameof(RelationEditorVM.Type), Texts.Admin_Changesets_Relation_Type, string.IsNullOrEmpty(json) ? null : data.Type.GetLocaleEnumDescription());
 
         if (data.SourceIds.Length == 0)
@@ -67,7 +69,7 @@ public class RelationChangesetRenderer: IChangesetRenderer
         else if (data.SourceIds.Length == 1)
         {
             var name = namesLookup.TryGetValue(data.SourceIds[0]);
-            Add(nameof(RelationEditorVM.SourceIds), Texts.Admin_Changesets_Relation_Source, name);
+            Add(nameof(RelationEditorVM.SourceIds), Texts.Admin_Changesets_Relation_Source, WebUtility.HtmlEncode(name));
         }
         else
         {
@@ -78,7 +80,7 @@ public class RelationChangesetRenderer: IChangesetRenderer
             Add(nameof(RelationEditorVM.SourceIds), Texts.Admin_Changesets_Relation_SourceM, ViewHelper.RenderBulletList(_html, pageNames));
         }
 
-        Add(nameof(RelationEditorVM.EventId), Texts.Admin_Changesets_Relation_Event, namesLookup.TryGetValue(data.EventId ?? Guid.Empty));
+        Add(nameof(RelationEditorVM.EventId), Texts.Admin_Changesets_Relation_Event, WebUtility.HtmlEncode(namesLookup.TryGetValue(data.EventId ?? Guid.Empty)));
         Add(nameof(RelationEditorVM.DurationStart), Texts.Admin_Changesets_Relation_Start, FuzzyDate.TryParse(data.DurationStart)?.ReadableDate);
         Add(nameof(RelationEditorVM.DurationEnd), Texts.Admin_Changesets_Relation_End, FuzzyDate.TryParse(data.DurationEnd)?.ReadableDate);
             

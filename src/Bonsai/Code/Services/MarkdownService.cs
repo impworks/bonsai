@@ -11,6 +11,8 @@ using Bonsai.Localization;
 using Impworks.Utils.Strings;
 using JetBrains.Annotations;
 using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +28,9 @@ public class MarkdownService
         _db = context;
         _url = urlHelper;
 
+        // raw HTML in the text is displayed as text: the result is written to pages without encoding
         _render = new MarkdownPipelineBuilder()
+                  .DisableHtml()
                   .UseAutoLinks()
                   .UseAutoIdentifiers()
                   .UseEmphasisExtras()
@@ -41,6 +45,9 @@ public class MarkdownService
     private static readonly Regex MediaRegex = Compile(@"(?<tag><p>)?\[\[media:(?<key>[^\[|]+)(\|(?<options>[^\]]+))?\]\](?(tag)</p>|)");
     private static readonly Regex LinkRegex = Compile(@"\[\[(?<key>[^\[|]+)(\|(?<label>[^\]]+))?\]\]");
     private static readonly Regex MarkupRegex = Compile(@"[*#|=_]+");
+    private static readonly Regex UrlSchemeRegex = Compile(@"^(?<scheme>[a-z][a-z0-9+.-]*):");
+
+    private static readonly string[] SafeUrlSchemes = ["http", "https", "mailto", "tel", "ftp"];
 
     private static string[] MediaSizeClasses = ["large", "medium", "small"];
     private static string[] MediaAlignmentClasses = ["left", "right"];
@@ -53,7 +60,9 @@ public class MarkdownService
         if (string.IsNullOrEmpty(markdown))
             return null;
 
-        var body = Markdown.ToHtml(markdown, _render);
+        var document = Markdown.Parse(markdown, _render);
+        RemoveUnsafeLinks(document);
+        var body = document.ToHtml(_render);
 
         body = await ProcessMediaAsync(body);
         body = await ProcessLinksAsync(body);
@@ -85,6 +94,42 @@ public class MarkdownService
                         .Select(PageHelper.EncodeTitle)
                         .Distinct()
                         .ToList();
+    }
+
+    /// <summary>
+    /// Disarms the links that can run scripts (javascript:, data:, etc.): only relative links and known schemes are kept.
+    /// </summary>
+    private static void RemoveUnsafeLinks(MarkdownDocument document)
+    {
+        foreach (var link in document.Descendants<LinkInline>().ToList())
+        {
+            // embedded images (data:image/...) cannot run scripts when used as an image source
+            if (link.IsImage && link.Url?.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase) == true)
+                continue;
+
+            if (!IsSafeUrl(link.Url))
+                link.Url = "#";
+        }
+
+        foreach (var link in document.Descendants<AutolinkInline>().ToList())
+        {
+            if (!link.IsEmail && !IsSafeUrl(link.Url))
+                link.ReplaceBy(new LiteralInline(link.Url));
+        }
+    }
+
+    /// <summary>
+    /// Checks if the link is relative or uses a known harmless scheme.
+    /// </summary>
+    private static bool IsSafeUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url))
+            return true;
+
+        // browsers ignore whitespace and control characters when detecting the scheme
+        var compact = new string(url.Where(x => x > ' ' && !char.IsControl(x)).ToArray());
+        var match = UrlSchemeRegex.Match(compact);
+        return !match.Success || SafeUrlSchemes.Contains(match.Groups["scheme"].Value.ToLowerInvariant());
     }
 
     /// <summary>
