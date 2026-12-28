@@ -107,6 +107,68 @@
         }
     });
 
+    // text input that suggests values of the same fact from other pages
+    Vue.component('fact-value-input', {
+        template: '#fact-value-input-template',
+        props: ['value', 'factKey'],
+
+        computed: {
+            text: {
+                get: function () {
+                    return this.value;
+                },
+                set: function (value) {
+                    this.$emit('input', value);
+                }
+            }
+        },
+
+        mounted: function () {
+            var self = this;
+            var $el = $(self.$el);
+
+            $el.autocomplete({
+                serviceUrl: '/admin/suggest/facts',
+                params: {
+                    factKey: self.factKey,
+                    pageId: $('#Id').val()
+                },
+                dataType: 'json',
+                deferRequestBy: 200,
+                containerClass: 'autocomplete-suggestions fact-suggestions',
+                // the input is controlled by vue, and typed text must never be replaced without an explicit choice
+                preserveInput: true,
+                triggerSelectOnValidInput: false,
+                transformResult: function (values, query) {
+                    return {
+                        suggestions: values.filter(function (v) { return v !== query; })
+                    };
+                },
+                formatResult: function (suggestion) {
+                    // the result is inserted as HTML
+                    return $('<div>').text(suggestion.value).html();
+                },
+                onSearchComplete: function () {
+                    // the response may arrive when the user has already left the field
+                    if (document.activeElement !== this) {
+                        $(this).autocomplete('hide');
+                    }
+                },
+                onHide: function () {
+                    // Escape resets the input to the last searched text without raising an event
+                    self.text = this.value;
+                },
+                onSelect: function (suggestion) {
+                    self.text = suggestion.value;
+                }
+            });
+        },
+
+        beforeDestroy: function () {
+            $(this.$el).autocomplete('dispose');
+        }
+    });
+
     var $tpls = $("script[data-kind='fact-template']");
     $tpls.each(function (idx, elem) {
         var id = $(elem).attr('id');

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Bonsai.Areas.Admin.ViewModels.Common;
+using Bonsai.Areas.Admin.ViewModels.Pages;
 using Bonsai.Areas.Admin.ViewModels.Relations;
 using Bonsai.Areas.Front.Logic;
 using Bonsai.Areas.Front.ViewModels.Media;
 using Bonsai.Areas.Front.ViewModels.Page;
+using Bonsai.Code.DomainModel.Facts;
+using Bonsai.Code.DomainModel.Facts.Models;
 using Bonsai.Code.DomainModel.Media;
 using Bonsai.Code.Services.Search;
 using Bonsai.Code.Utils.Helpers;
@@ -16,6 +19,7 @@ using Mapster;
 using MapsterMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Newtonsoft.Json.Linq;
 
 namespace Bonsai.Areas.Admin.Logic;
 
@@ -160,7 +164,62 @@ public class SuggestService
         return vms;
     }
 
+    /// <summary>
+    /// Suggests values of a string fact that are already used in other pages, most frequent first.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SuggestFactValuesAsync(FactSuggestQueryVM request)
+    {
+        const int MaxCount = 5;
+
+        if (string.IsNullOrWhiteSpace(request.Query) || !IsStringFact(request.FactKey))
+            return [];
+
+        var jsonKey = $"\"{request.FactKey}\"";
+        var pageFacts = await _db.Pages
+                                 .Where(x => x.IsDeleted == false
+                                             && x.Id != (request.PageId ?? Guid.Empty)
+                                             && x.Facts.Contains(jsonKey))
+                                 .Select(x => x.Facts)
+                                 .ToListAsync();
+
+        // values are filtered in memory: they are stored inside JSON, and SQLite only ignores case for ASCII
+        return pageFacts.SelectMany(x => GetStringFactValues(x, request.FactKey))
+                        .Where(x => x.StartsWith(request.Query, StringComparison.OrdinalIgnoreCase))
+                        .GroupBy(x => x)
+                        .OrderByDescending(x => x.Count())
+                        .ThenBy(x => x.Key)
+                        .Select(x => x.Key)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(MaxCount)
+                        .ToList();
+    }
+
     #region Helpers
+
+    /// <summary>
+    /// Checks if the key belongs to a fact with arbitrary string value(s).
+    /// </summary>
+    private static bool IsStringFact(string key)
+    {
+        return !string.IsNullOrEmpty(key)
+               && FactDefinitions.Definitions.Values.Any(
+                   x => x.TryGetValue(key, out var def)
+                        && (def.Kind.IsAssignableTo(typeof(StringFactModel)) || def.Kind == typeof(StringListFactModel))
+               );
+    }
+
+    /// <summary>
+    /// Returns all non-empty values of a string or string list fact.
+    /// </summary>
+    private static IEnumerable<string> GetStringFactValues(string facts, string key)
+    {
+        if (JObject.Parse(facts)[key] is not JObject fact)
+            return [];
+
+        var items = fact["Values"] is JArray list ? list.OfType<JObject>() : [fact];
+        return items.Select(x => x["Value"]?.ToString().Trim())
+                    .Where(x => !string.IsNullOrEmpty(x));
+    }
 
     /// <summary>
     /// Returns the full path for the page's main photo.

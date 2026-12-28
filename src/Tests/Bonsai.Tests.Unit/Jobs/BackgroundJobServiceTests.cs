@@ -1,9 +1,11 @@
 using System.Reflection;
 using Bonsai.Code.Services;
 using Bonsai.Code.Services.Jobs;
+using Bonsai.Data;
 using Bonsai.Data.Models;
 using Bonsai.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog.Core;
 
@@ -31,7 +33,8 @@ public class BackgroundJobServiceTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var probe = new JobProbe();
-        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty, s => s.AddSingleton(probe).AddTransient<BlockingJob>());
+        var finish = new JobFinishInterceptor();
+        await using var ts = await CreateServicesAsync(probe, finish);
         var startup = new StartupService(ts.Provider, Logger.None);
         var svc = new BackgroundJobService(ts.Provider.GetRequiredService<IServiceScopeFactory>(), startup, Logger.None);
 
@@ -46,7 +49,7 @@ public class BackgroundJobServiceTests : IDisposable
         Assert.Equal(1, probe.Starts);
 
         probe.Release();
-        await WaitForFinishAsync(ts, ct);
+        await AssertFinishedAsync(ts, finish, ct);
         Assert.Equal(1, probe.Starts);
         await svc.StopAsync(ct);
     }
@@ -57,7 +60,8 @@ public class BackgroundJobServiceTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var probe = new JobProbe();
         probe.Release();
-        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty, s => s.AddSingleton(probe).AddTransient<BlockingJob>());
+        var finish = new JobFinishInterceptor();
+        await using var ts = await CreateServicesAsync(probe, finish);
 
         await using (var db = ts.Database.CreateContext())
         {
@@ -70,28 +74,33 @@ public class BackgroundJobServiceTests : IDisposable
         startup.RunStartupTasks();
         await svc.StartAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
 
-        await WaitForFinishAsync(ts, ct);
+        await AssertFinishedAsync(ts, finish, ct);
         Assert.Equal(1, probe.Starts);
         await svc.StopAsync(ct);
     }
 
-    private static async Task WaitForFinishAsync(TestServices ts, CancellationToken ct)
+    private static Task<TestServices> CreateServicesAsync(JobProbe probe, JobFinishInterceptor finish)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            await using var db = ts.Database.CreateContext();
-            var states = await db.JobStates.AsNoTracking().ToListAsync(ct);
-            if (states.Count > 0 && states.All(x => x.FinishDate != null))
-            {
-                Assert.All(states, x => Assert.True(x.Success));
-                return;
-            }
+        return TestServices.CreateAsync(
+            DbTemplate.Empty,
+            s => s.AddSingleton(probe)
+                  .AddTransient<BlockingJob>()
+                  .AddDbContext<AppDbContext>(o => o.AddInterceptors(finish)) // extends the existing registration
+        );
+    }
 
-            await Task.Delay(50, ct);
-        }
+    /// <summary>
+    /// Waits until the job has saved its final state, and checks it.
+    /// The database must not be polled instead: the job uses the same SQLite connection from another thread.
+    /// </summary>
+    private static async Task AssertFinishedAsync(TestServices ts, JobFinishInterceptor finish, CancellationToken ct)
+    {
+        await finish.Finished.WaitAsync(TimeSpan.FromSeconds(30), ct);
 
-        Assert.Fail("The job has not finished in time.");
+        await using var db = ts.Database.CreateContext();
+        var state = Assert.Single(await db.JobStates.AsNoTracking().ToListAsync(ct));
+        Assert.NotNull(state.FinishDate);
+        Assert.True(state.Success);
     }
 
     private static Assembly ResolveTestTypes(object sender, ResolveEventArgs args)
@@ -129,5 +138,23 @@ public class BackgroundJobServiceTests : IDisposable
     public sealed class BlockingJob(JobProbe probe) : JobBase
     {
         protected override Task ExecuteAsync(CancellationToken token) => probe.OnStartAsync(token);
+    }
+
+    /// <summary>
+    /// Signals that a finished job state has been saved.
+    /// </summary>
+    private sealed class JobFinishInterceptor : SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Finished => _finished.Task;
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<JobState>().Any(x => x.Entity.FinishDate != null))
+                _finished.TrySetResult();
+
+            return base.SavedChangesAsync(eventData, result, cancellationToken);
+        }
     }
 }
