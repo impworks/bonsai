@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Bonsai.Areas.Admin.ViewModels.Media;
 using Bonsai.Code.Utils.Date;
@@ -62,11 +63,12 @@ public class MediaChangesetRenderer: IChangesetRenderer
 
         var deps = depicted.Select(x => string.Format("{0} ({1})", namesLookup[x.PageId ?? Guid.Empty] ?? x.ObjectTitle, x.Coordinates));
 
-        Add(nameof(MediaEditorVM.Title), Texts.Admin_Changesets_Media_Title, data.Title);
+        // the values are displayed as HTML: plain text ones must be encoded
+        Add(nameof(MediaEditorVM.Title), Texts.Admin_Changesets_Media_Title, WebUtility.HtmlEncode(data.Title));
         Add(nameof(MediaEditorVM.Date), Texts.Admin_Changesets_Media_Date, data.Date != null ? FuzzyDate.Parse(data.Date).ReadableDate : null);
-        Add(nameof(MediaEditorVM.Description), Texts.Admin_Changesets_Media_Description, data.Description);
-        Add(nameof(MediaEditorVM.Location), Texts.Admin_Changesets_Media_Location, namesLookup.TryGetValue(locId) ?? data.Location);
-        Add(nameof(MediaEditorVM.Event), Texts.Admin_Changesets_Media_Event, namesLookup.TryGetValue(eventId) ?? data.Event);
+        Add(nameof(MediaEditorVM.Description), Texts.Admin_Changesets_Media_Description, WebUtility.HtmlEncode(data.Description));
+        Add(nameof(MediaEditorVM.Location), Texts.Admin_Changesets_Media_Location, WebUtility.HtmlEncode(namesLookup.TryGetValue(locId) ?? data.Location));
+        Add(nameof(MediaEditorVM.Event), Texts.Admin_Changesets_Media_Event, WebUtility.HtmlEncode(namesLookup.TryGetValue(eventId) ?? data.Event));
         Add(nameof(MediaEditorVM.DepictedEntities), Texts.Admin_Changesets_Media_DepictedEntities, depicted.Length == 0 ? null : ViewHelper.RenderBulletList(_html, deps));
 
         return result;

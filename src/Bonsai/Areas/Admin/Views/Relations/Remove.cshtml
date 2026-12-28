@@ -14,7 +14,7 @@
 <h1>@Texts.Admin_Relations_Remove_Title</h1>
 
 <p>
-    @Html.Raw(string.Format(@Texts.Admin_Relations_Remove_ConfirmationFormat, info.Entry.Type.GetLocaleEnumDescription(), info.Entry.Destination.Title, info.Entry.Source.Title))<br/>
+    @Html.Raw(string.Format(@Texts.Admin_Relations_Remove_ConfirmationFormat, Html.Encode(info.Entry.Type.GetLocaleEnumDescription()), Html.Encode(info.Entry.Destination.Title), Html.Encode(info.Entry.Source.Title)))<br/>
 </p>
 
 <form action="@Url.Action("Remove", "Relations", new {area = "Admin"})" method="POST">

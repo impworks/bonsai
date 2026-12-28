@@ -45,7 +45,8 @@
             );
         },
         formatResult: function (suggestion) {
-            return suggestion.highlighted || suggestion.value || '';
+            // the result is inserted as HTML: the highlighted title is encoded by the server, the plain one is not
+            return suggestion.highlighted || $('<div>').text(suggestion.value || '').html();
         },
         onSelect: function() {
             setTimeout(

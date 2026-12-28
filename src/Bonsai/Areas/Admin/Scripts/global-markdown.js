@@ -10,7 +10,13 @@
             indentWithTabs: false,
             toolbar: buildStatusBar(allowMedia),
             spellChecker: false,
-            status: false
+            status: false,
+            // the built-in preview renders raw HTML from the text in the browser and has no toolbar button here:
+            // disable its keyboard shortcuts as well
+            shortcuts: {
+                togglePreview: null,
+                toggleSideBySide: null
+            }
         });
 
         editor.codemirror.on('change', function () {

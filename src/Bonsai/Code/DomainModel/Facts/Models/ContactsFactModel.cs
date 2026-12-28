@@ -35,7 +35,7 @@ public class ContactsFactModel: FactListModelBase<ContactFactItem>
             else if (item.Type == ContactType.Telegram || item.Type == ContactType.Twitter)
             {
                 if(!item.Value.StartsWith("https://"))
-                    if(!Regex.IsMatch(item.Value, "@[a-z0-9_-]+"))
+                    if(!ContactFactItem.IsHandle(item.Value))
                         throw new ValidationException(nameof(Page.Facts), string.Format(Texts.Admin_Page_Contacts_Validation_InvalidHandle, i));
             }
             else if (!item.Value.StartsWith("https://"))
@@ -61,17 +61,29 @@ public class ContactFactItem
 
     /// <summary>
     /// Returns the public hyperlink to this contact.
+    /// Null if the value is not a valid link: values saved before the validation was fixed can have any scheme.
     /// </summary>
     public string GetLink()
     {
+        if (string.IsNullOrEmpty(Value))
+            return null;
+
         return Type switch
         {
             ContactType.Phone => "tel:" + Value,
             ContactType.Email => "mailto:" + Value,
-            ContactType.Telegram => Value.StartsWith('@') ? "https://t.me/" + Value[1..] : Value,
-            ContactType.Twitter => Value.StartsWith('@') ? "https://twitter.com/" + Value[1..] : Value,
-            _ => Value
+            ContactType.Telegram when Value.StartsWith('@') => "https://t.me/" + Uri.EscapeDataString(Value[1..]),
+            ContactType.Twitter when Value.StartsWith('@') => "https://twitter.com/" + Uri.EscapeDataString(Value[1..]),
+            _ => Value.StartsWith("https://") ? Value : null
         };
+    }
+
+    /// <summary>
+    /// Checks if the entire value is a profile handle like "@name".
+    /// </summary>
+    public static bool IsHandle(string value)
+    {
+        return value != null && Regex.IsMatch(value, @"\A@[A-Za-z0-9_.-]+\z");
     }
 }
 

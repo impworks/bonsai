@@ -21,7 +21,7 @@ else if (!Model.IsFullyDeletable)
 }
 else
 {
-    <p>@Html.Raw(string.Format(Texts.Admin_Users_Remove_ConfirmFormat, Model.FullName))</p>
+    <p>@Html.Raw(string.Format(Texts.Admin_Users_Remove_ConfirmFormat, Html.Encode(Model.FullName)))</p>
     <p>@Texts.Admin_Users_Remove_CannotRevert</p>
     <form class="@Url.Action("Remove")" method="POST">
         @Html.HiddenFor(x => x.Id)

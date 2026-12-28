@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading.Tasks;
 using Bonsai.Areas.Admin.ViewModels.Pages;
@@ -55,10 +56,11 @@ public class PageChangesetRenderer: IChangesetRenderer
         var photoUrl = GetMediaThumbnailPath(data.MainPhotoKey);
         var facts = await RenderFactsAsync(data.Type, data.Facts);
 
-        Add(nameof(PageEditorVM.Title), Texts.Admin_Changesets_Page_Title, data.Title);
+        // the values are displayed as HTML: plain text ones must be encoded
+        Add(nameof(PageEditorVM.Title), Texts.Admin_Changesets_Page_Title, WebUtility.HtmlEncode(data.Title));
         Add(nameof(PageEditorVM.MainPhotoKey), Texts.Admin_Changesets_Page_Photo, photoUrl == null ? null : ViewHelper.RenderMediaThumbnail(photoUrl));
         Add(nameof(PageEditorVM.Type), Texts.Admin_Changesets_Page_Type, isEmpty ? null :  data.Type.GetLocaleEnumDescription());
-        Add(nameof(PageEditorVM.Description), Texts.Admin_Changesets_Page_Text, data.Description);
+        Add(nameof(PageEditorVM.Description), Texts.Admin_Changesets_Page_Text, WebUtility.HtmlEncode(data.Description));
         Add(nameof(PageEditorVM.Aliases), Texts.Admin_Changesets_Page_Aliases, data.Aliases == null ? null : ViewHelper.RenderBulletList(_html, aliases));
         Add(nameof(PageEditorVM.Facts), Texts.Admin_Changesets_Page_Facts, facts);
 
