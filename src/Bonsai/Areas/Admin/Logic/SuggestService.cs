@@ -165,15 +165,16 @@ public class SuggestService
     }
 
     /// <summary>
-    /// Suggests values of a string fact that are already used in other pages, most frequent first.
+    /// Suggests values of a text field in a fact that are already used in other pages, most frequent first.
     /// </summary>
     public async Task<IReadOnlyList<string>> SuggestFactValuesAsync(FactSuggestQueryVM request)
     {
         const int MaxCount = 5;
 
-        if (string.IsNullOrWhiteSpace(request.Query) || !IsStringFact(request.FactKey))
+        if (!IsSuggestable(request.FactKey, request.Field))
             return [];
 
+        var query = request.Query ?? "";
         var jsonKey = $"\"{request.FactKey}\"";
         var pageFacts = await _db.Pages
                                  .Where(x => x.IsDeleted == false
@@ -183,42 +184,76 @@ public class SuggestService
                                  .ToListAsync();
 
         // values are filtered in memory: they are stored inside JSON, and SQLite only ignores case for ASCII
-        return pageFacts.SelectMany(x => GetStringFactValues(x, request.FactKey))
-                        .Where(x => x.StartsWith(request.Query, StringComparison.OrdinalIgnoreCase))
-                        .GroupBy(x => x)
-                        .OrderByDescending(x => x.Count())
-                        .ThenBy(x => x.Key)
-                        .Select(x => x.Key)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
+        return pageFacts.SelectMany(x => GetFactValues(x, request.FactKey, request.Field))
+                        .Where(x => x.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+                        .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                        .Select(x => new { Value = GetCommonSpelling(x), Count = x.Count() })
+                        .OrderByDescending(x => x.Count)
+                        .ThenBy(x => x.Value)
+                        .Select(x => x.Value)
                         .Take(MaxCount)
                         .ToList();
+
+        string GetCommonSpelling(IEnumerable<string> values)
+        {
+            return values.GroupBy(x => x)
+                         .OrderByDescending(x => x.Count())
+                         .ThenBy(x => x.Key)
+                         .First()
+                         .Key;
+        }
     }
 
     #region Helpers
 
     /// <summary>
-    /// Checks if the key belongs to a fact with arbitrary string value(s).
+    /// Checks if the fact exists and has the specified free text field.
     /// </summary>
-    private static bool IsStringFact(string key)
+    private static bool IsSuggestable(string key, string field)
     {
         return !string.IsNullOrEmpty(key)
                && FactDefinitions.Definitions.Values.Any(
                    x => x.TryGetValue(key, out var def)
-                        && (def.Kind.IsAssignableTo(typeof(StringFactModel)) || def.Kind == typeof(StringListFactModel))
+                        && GetSuggestableFields(def.Kind).Contains(field)
                );
     }
 
     /// <summary>
-    /// Returns all non-empty values of a string or string list fact.
+    /// Returns the names of free text fields in a fact of the specified kind.
     /// </summary>
-    private static IEnumerable<string> GetStringFactValues(string facts, string key)
+    private static string[] GetSuggestableFields(Type kind)
+    {
+        if (kind.IsAssignableTo(typeof(StringFactModel)))
+            return [nameof(StringFactModel.Value)];
+
+        if (kind == typeof(StringListFactModel))
+            return [nameof(StringListFactItem.Value)];
+
+        if (kind == typeof(LanguageFactModel))
+            return [nameof(LanguageFactItem.Name)];
+
+        if (kind == typeof(SkillFactModel))
+            return [nameof(SkillFactItem.Name)];
+
+        if (kind == typeof(HumanNameFactModel))
+            return [nameof(HumanNameFactItem.LastName), nameof(HumanNameFactItem.FirstName), nameof(HumanNameFactItem.MiddleName)];
+
+        return [];
+    }
+
+    /// <summary>
+    /// Returns all non-empty values of a field in a single or list-based fact.
+    /// Repeated values are returned once (e.g. the same first name before and after marriage).
+    /// </summary>
+    private static IEnumerable<string> GetFactValues(string facts, string key, string field)
     {
         if (JObject.Parse(facts)[key] is not JObject fact)
             return [];
 
         var items = fact["Values"] is JArray list ? list.OfType<JObject>() : [fact];
-        return items.Select(x => x["Value"]?.ToString().Trim())
-                    .Where(x => !string.IsNullOrEmpty(x));
+        return items.Select(x => x[field]?.ToString().Trim())
+                    .Where(x => !string.IsNullOrEmpty(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

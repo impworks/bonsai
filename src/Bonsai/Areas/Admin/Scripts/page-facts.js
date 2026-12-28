@@ -110,7 +110,7 @@
     // text input that suggests values of the same fact from other pages
     Vue.component('fact-value-input', {
         template: '#fact-value-input-template',
-        props: ['value', 'factKey'],
+        props: ['value', 'factKey', 'field'],
 
         computed: {
             text: {
@@ -127,36 +127,48 @@
             var self = this;
             var $el = $(self.$el);
 
+            // debounced here because the built-in deferRequestBy option loses the typed text
+            // if a previous request returns nothing in the meantime
+            var lookup = debounce(function (query, done) {
+                var isActual = function () {
+                    return document.activeElement === $el[0] && $el.val() === query;
+                };
+
+                if (!isActual()) {
+                    return;
+                }
+
+                $.ajax({
+                    url: '/admin/suggest/facts',
+                    data: {
+                        query: query,
+                        factKey: self.factKey,
+                        field: self.field || 'Value',
+                        pageId: $('#Id').val()
+                    }
+                }).then(function (values) {
+                    // the user may have left the field or changed the text while the request was running
+                    if (!isActual()) {
+                        return;
+                    }
+
+                    done({
+                        suggestions: values.filter(function (v) { return v !== query; })
+                                           .map(function (v) { return { value: v }; })
+                    });
+                });
+            }, 200);
+
             $el.autocomplete({
-                serviceUrl: '/admin/suggest/facts',
-                params: {
-                    factKey: self.factKey,
-                    pageId: $('#Id').val()
-                },
-                dataType: 'json',
-                deferRequestBy: 200,
+                minChars: 0, // the most popular values are displayed on focus
+                lookup: lookup,
                 containerClass: 'autocomplete-suggestions fact-suggestions',
                 // the input is controlled by vue, and typed text must never be replaced without an explicit choice
                 preserveInput: true,
                 triggerSelectOnValidInput: false,
-                transformResult: function (values, query) {
-                    return {
-                        suggestions: values.filter(function (v) { return v !== query; })
-                    };
-                },
                 formatResult: function (suggestion) {
                     // the result is inserted as HTML
                     return $('<div>').text(suggestion.value).html();
-                },
-                onSearchComplete: function () {
-                    // the response may arrive when the user has already left the field
-                    if (document.activeElement !== this) {
-                        $(this).autocomplete('hide');
-                    }
-                },
-                onHide: function () {
-                    // Escape resets the input to the last searched text without raising an event
-                    self.text = this.value;
                 },
                 onSelect: function (suggestion) {
                     self.text = suggestion.value;

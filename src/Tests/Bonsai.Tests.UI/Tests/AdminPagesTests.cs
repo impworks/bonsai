@@ -125,6 +125,64 @@ public class AdminPagesTests(UiAssemblyFixture fixture) : UiTestBase(fixture)
     }
 
     [Fact]
+    public async Task Popular_fact_values_are_suggested_on_focus()
+    {
+        var token = UniqueToken();
+        var skill = $"Шахматы {token}";
+        var lastName = $"{token}ов";
+        var facts = new JObject
+        {
+            ["Person.Skill"] = new JObject { ["Values"] = new JArray { new JObject { ["Name"] = skill } } },
+            ["Main.Name"] = new JObject { ["Values"] = new JArray { new JObject { ["LastName"] = lastName } } }
+        };
+        await ArrangeAsync((_, data) =>
+        {
+            // used more often than any other skill in the shared database
+            // (titles start with the last letter to stay off the first page of the index, which other tests check)
+            for (var i = 0; i < 5; i++)
+                data.Person("Яковлев Источник", factsJson: facts.ToString());
+            return Task.FromResult(true);
+        });
+        var person = await CreatePersonAsync("Яковлев Получатель");
+
+        var page = await NewPageAsync();
+        await page.GotoAsync($"/admin/pages/update?id={person.Id}");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Facts" }).ClickAsync();
+
+        var suggestions = page.Locator(".fact-suggestions .autocomplete-suggestion").Filter(new() { Visible = true });
+        var stored = page.Locator("#Facts");
+
+        // nothing is typed
+        var hobby = page.Locator(".fact-wrapper").Filter(new() { Has = page.GetByRole(AriaRole.Heading, new() { Name = "Hobby" }) });
+        await hobby.GetByTitle("Add fact").ClickAsync();
+        var hobbyBox = hobby.GetByRole(AriaRole.Textbox).First;
+        await hobbyBox.FocusAsync();
+        await Expect(suggestions.First).ToHaveTextAsync(skill);
+
+        // leaving the field closes the popup and keeps the field empty
+        await hobbyBox.BlurAsync();
+        await Expect(suggestions).ToHaveCountAsync(0);
+        await Expect(hobbyBox).ToHaveValueAsync("");
+        Assert.Null(JObject.Parse(await stored.InputValueAsync())["Person.Skill"]["Values"][0]["Name"]);
+
+        await hobbyBox.FocusAsync();
+        await suggestions.First.ClickAsync();
+        await Expect(hobbyBox).ToHaveValueAsync(skill);
+
+        // parts of the name
+        var lastNameBox = page.Locator(".fact-wrapper .form-group").Filter(new() { HasText = "Last name" }).GetByRole(AriaRole.Textbox).First;
+        await lastNameBox.FillAsync(token);
+        await Expect(suggestions).ToHaveTextAsync([lastName]);
+        await suggestions.ClickAsync();
+        await Expect(lastNameBox).ToHaveValueAsync(lastName);
+
+        var result = JObject.Parse(await stored.InputValueAsync());
+        Assert.Equal(skill, (string) result["Person.Skill"]["Values"][0]["Name"]);
+        Assert.Equal(lastName, (string) result["Main.Name"]["Values"][0]["LastName"]);
+        AssertNoJsErrors();
+    }
+
+    [Fact]
     public async Task Create_page_without_title_shows_validation_error()
     {
         var page = await NewPageAsync(Role.Admin);

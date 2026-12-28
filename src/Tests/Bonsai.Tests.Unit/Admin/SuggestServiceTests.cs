@@ -6,7 +6,7 @@ using Bonsai.Tests.Common;
 namespace Bonsai.Tests.Unit.Admin;
 
 /// <summary>
-/// Suggestions of string fact values in the page editor.
+/// Suggestions of fact values in the page editor.
 /// </summary>
 public class SuggestServiceTests
 {
@@ -62,19 +62,67 @@ public class SuggestServiceTests
     }
 
     [Theory]
-    [InlineData("", "Bio.Eyes")]
-    [InlineData(null, "Bio.Eyes")]
-    [InlineData("b", null)]
-    [InlineData("b", "Bio.Unknown")]
-    [InlineData("1", "Birth.Date")]
-    public async Task Facts_are_empty_for_blank_query_or_unsupported_fact(string query, string key)
+    [InlineData(null, "Value")]
+    [InlineData("Bio.Unknown", "Value")]
+    [InlineData("Birth.Date", "Value")]
+    [InlineData("Bio.Eyes", null)]
+    [InlineData("Bio.Eyes", "Name")]
+    [InlineData("Person.Language", "Proficiency")]
+    public async Task Unsupported_facts_and_fields_are_not_suggested(string key, string field)
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
         var data = new TestData(ts.Db);
-        data.Person(birth: "1990.01.01", factsJson: """{ "Bio.Eyes": { "Value": "Blue" } }""");
+        data.Person(birth: "1990.01.01", factsJson: """{ "Bio.Eyes": { "Value": "Blue" }, "Person.Language": { "Values": [ { "Name": "English", "Proficiency": "Native" } ] } }""");
         await data.SaveAsync();
 
-        Assert.Empty(await SuggestAsync(ts, query, key));
+        Assert.Empty(await SuggestAsync(ts, "", key, field: field));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Most_used_values_are_suggested_for_empty_query(string query)
+    {
+        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
+        // "Green" has the most usages only when both spellings are counted
+        await AddEyesAsync(ts, "a", "b", "c", "d", "e", "Grey", "Grey", "Green", "Green", "green");
+
+        Assert.Equal(["Green", "Grey", "a", "b", "c"], await SuggestAsync(ts, query));
+    }
+
+    [Theory]
+    [InlineData("Person.Language", "Name", "English")]
+    [InlineData("Person.Skill", "Name", "Chess")]
+    [InlineData("Main.Name", "LastName", "Smith")]
+    [InlineData("Main.Name", "FirstName", "Anna")]
+    [InlineData("Main.Name", "MiddleName", "Maria")]
+    public async Task Fields_of_list_facts_are_suggested(string key, string field, string expected)
+    {
+        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
+        var data = new TestData(ts.Db);
+        data.Person(factsJson: """
+            {
+              "Person.Language": { "Values": [ { "Name": "English", "Proficiency": "Native" } ] },
+              "Person.Skill": { "Values": [ { "Name": "Chess" } ] },
+              "Main.Name": { "Values": [ { "LastName": "Smith", "FirstName": "Anna", "MiddleName": "Maria" } ] }
+            }
+            """);
+        await data.SaveAsync();
+
+        Assert.Equal([expected], await SuggestAsync(ts, "", key, field: field));
+    }
+
+    [Fact]
+    public async Task Values_repeated_in_one_page_are_counted_once()
+    {
+        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
+        var data = new TestData(ts.Db);
+        data.Person(factsJson: """{ "Main.Name": { "Values": [ { "FirstName": "Zoe" }, { "FirstName": "Zoe" }, { "FirstName": "Zoe" } ] } }""");
+        for (var i = 0; i < 2; i++)
+            data.Person(factsJson: """{ "Main.Name": { "Values": [ { "FirstName": "Zara" } ] } }""");
+        await data.SaveAsync();
+
+        Assert.Equal(["Zara", "Zoe"], await SuggestAsync(ts, "z", "Main.Name", field: "FirstName"));
     }
 
     private static async Task<List<Page>> AddEyesAsync(TestServices ts, params string[] values)
@@ -85,8 +133,8 @@ public class SuggestServiceTests
         return pages;
     }
 
-    private static Task<IReadOnlyList<string>> SuggestAsync(TestServices ts, string query, string key = "Bio.Eyes", Guid? pageId = null)
+    private static Task<IReadOnlyList<string>> SuggestAsync(TestServices ts, string query, string key = "Bio.Eyes", Guid? pageId = null, string field = "Value")
     {
-        return ts.Get<SuggestService>().SuggestFactValuesAsync(new FactSuggestQueryVM { Query = query, FactKey = key, PageId = pageId });
+        return ts.Get<SuggestService>().SuggestFactValuesAsync(new FactSuggestQueryVM { Query = query, FactKey = key, Field = field, PageId = pageId });
     }
 }

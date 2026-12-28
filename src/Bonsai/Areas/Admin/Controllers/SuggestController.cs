@@ -37,7 +37,7 @@ public class SuggestController(SuggestService suggestSvc) : AdminControllerBase
     }
 
     /// <summary>
-    /// Suggests known values for a string fact.
+    /// Suggests known values for a text field of a fact.
     /// </summary>
     [HttpGet]
     [Route("suggest/facts")]
