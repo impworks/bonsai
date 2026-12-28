@@ -65,7 +65,7 @@
 
 Для участия в разработке понадобится:
 
-* [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0): основной рантайм для Bonsai
+* [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0): основной рантайм для Bonsai
 
 1. Установите [NodeJS](https://nodejs.org/en/)
 2. Установите [Graphviz](https://graphviz.org/download/), извлеките данные из папки `bin` в папку `External/graphviz` в корне проекта (необходим файл `dot`).
