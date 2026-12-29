@@ -81,6 +81,12 @@ public partial class Startup
                     "mcp"  // Custom scope for MCP access
                 );
 
+                // MCP clients always send the RFC 8707 "resource" parameter with the URL of the MCP endpoint.
+                // The base URL is only known per request, so it cannot be registered here. Accepting any value
+                // is safe: issued tokens always get the fixed "bonsai-mcp" audience, whatever is requested.
+                options.DisableResourceValidation()
+                    .IgnoreResourcePermissions();
+
                 // Disable access token encryption for easier debugging
                 // MCP clients expect plain JWT tokens
                 options.DisableAccessTokenEncryption();
