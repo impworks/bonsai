@@ -1,6 +1,7 @@
 ﻿using System.Threading.Tasks;
 using Bonsai.Areas.Admin.Logic;
 using Bonsai.Areas.Admin.ViewModels.Common;
+using Bonsai.Areas.Admin.ViewModels.Pages;
 using Bonsai.Areas.Admin.ViewModels.Relations;
 using Bonsai.Data.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +34,17 @@ public class SuggestController(SuggestService suggestSvc) : AdminControllerBase
     {
         var pages = await suggestSvc.SuggestRelationPagesAsync(vm);
         return Json(pages);
+    }
+
+    /// <summary>
+    /// Suggests known values for a text field of a fact.
+    /// </summary>
+    [HttpGet]
+    [Route("suggest/facts")]
+    public async Task<ActionResult> SuggestFactValues([FromQuery] FactSuggestQueryVM vm)
+    {
+        var values = await suggestSvc.SuggestFactValuesAsync(vm);
+        return Json(values);
     }
 
     /// <summary>

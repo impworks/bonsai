@@ -107,6 +107,80 @@
         }
     });
 
+    // text input that suggests values of the same fact from other pages
+    Vue.component('fact-value-input', {
+        template: '#fact-value-input-template',
+        props: ['value', 'factKey', 'field'],
+
+        computed: {
+            text: {
+                get: function () {
+                    return this.value;
+                },
+                set: function (value) {
+                    this.$emit('input', value);
+                }
+            }
+        },
+
+        mounted: function () {
+            var self = this;
+            var $el = $(self.$el);
+
+            // debounced here because the built-in deferRequestBy option loses the typed text
+            // if a previous request returns nothing in the meantime
+            var lookup = debounce(function (query, done) {
+                var isActual = function () {
+                    return document.activeElement === $el[0] && $el.val() === query;
+                };
+
+                if (!isActual()) {
+                    return;
+                }
+
+                $.ajax({
+                    url: '/admin/suggest/facts',
+                    data: {
+                        query: query,
+                        factKey: self.factKey,
+                        field: self.field || 'Value',
+                        pageId: $('#Id').val()
+                    }
+                }).then(function (values) {
+                    // the user may have left the field or changed the text while the request was running
+                    if (!isActual()) {
+                        return;
+                    }
+
+                    done({
+                        suggestions: values.filter(function (v) { return v !== query; })
+                                           .map(function (v) { return { value: v }; })
+                    });
+                });
+            }, 200);
+
+            $el.autocomplete({
+                minChars: 0, // the most popular values are displayed on focus
+                lookup: lookup,
+                containerClass: 'autocomplete-suggestions fact-suggestions',
+                // the input is controlled by vue, and typed text must never be replaced without an explicit choice
+                preserveInput: true,
+                triggerSelectOnValidInput: false,
+                formatResult: function (suggestion) {
+                    // the result is inserted as HTML
+                    return $('<div>').text(suggestion.value).html();
+                },
+                onSelect: function (suggestion) {
+                    self.text = suggestion.value;
+                }
+            });
+        },
+
+        beforeDestroy: function () {
+            $(this.$el).autocomplete('dispose');
+        }
+    });
+
     var $tpls = $("script[data-kind='fact-template']");
     $tpls.each(function (idx, elem) {
         var id = $(elem).attr('id');

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Bonsai.Areas.Admin.ViewModels.Common;
+using Bonsai.Areas.Admin.ViewModels.Pages;
 using Bonsai.Areas.Admin.ViewModels.Relations;
 using Bonsai.Areas.Front.Logic;
 using Bonsai.Areas.Front.ViewModels.Media;
 using Bonsai.Areas.Front.ViewModels.Page;
+using Bonsai.Code.DomainModel.Facts;
+using Bonsai.Code.DomainModel.Facts.Models;
 using Bonsai.Code.DomainModel.Media;
 using Bonsai.Code.Services.Search;
 using Bonsai.Code.Utils.Helpers;
@@ -16,6 +19,7 @@ using Mapster;
 using MapsterMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Newtonsoft.Json.Linq;
 
 namespace Bonsai.Areas.Admin.Logic;
 
@@ -160,7 +164,97 @@ public class SuggestService
         return vms;
     }
 
+    /// <summary>
+    /// Suggests values of a text field in a fact that are already used in other pages, most frequent first.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SuggestFactValuesAsync(FactSuggestQueryVM request)
+    {
+        const int MaxCount = 5;
+
+        if (!IsSuggestable(request.FactKey, request.Field))
+            return [];
+
+        var query = request.Query ?? "";
+        var jsonKey = $"\"{request.FactKey}\"";
+        var pageFacts = await _db.Pages
+                                 .Where(x => x.IsDeleted == false
+                                             && x.Id != (request.PageId ?? Guid.Empty)
+                                             && x.Facts.Contains(jsonKey))
+                                 .Select(x => x.Facts)
+                                 .ToListAsync();
+
+        // values are filtered in memory: they are stored inside JSON, and SQLite only ignores case for ASCII
+        return pageFacts.SelectMany(x => GetFactValues(x, request.FactKey, request.Field))
+                        .Where(x => x.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+                        .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+                        .Select(x => new { Value = GetCommonSpelling(x), Count = x.Count() })
+                        .OrderByDescending(x => x.Count)
+                        .ThenBy(x => x.Value)
+                        .Select(x => x.Value)
+                        .Take(MaxCount)
+                        .ToList();
+
+        string GetCommonSpelling(IEnumerable<string> values)
+        {
+            return values.GroupBy(x => x)
+                         .OrderByDescending(x => x.Count())
+                         .ThenBy(x => x.Key)
+                         .First()
+                         .Key;
+        }
+    }
+
     #region Helpers
+
+    /// <summary>
+    /// Checks if the fact exists and has the specified free text field.
+    /// </summary>
+    private static bool IsSuggestable(string key, string field)
+    {
+        return !string.IsNullOrEmpty(key)
+               && FactDefinitions.Definitions.Values.Any(
+                   x => x.TryGetValue(key, out var def)
+                        && GetSuggestableFields(def.Kind).Contains(field)
+               );
+    }
+
+    /// <summary>
+    /// Returns the names of free text fields in a fact of the specified kind.
+    /// </summary>
+    private static string[] GetSuggestableFields(Type kind)
+    {
+        if (kind.IsAssignableTo(typeof(StringFactModel)))
+            return [nameof(StringFactModel.Value)];
+
+        if (kind == typeof(StringListFactModel))
+            return [nameof(StringListFactItem.Value)];
+
+        if (kind == typeof(LanguageFactModel))
+            return [nameof(LanguageFactItem.Name)];
+
+        if (kind == typeof(SkillFactModel))
+            return [nameof(SkillFactItem.Name)];
+
+        if (kind == typeof(HumanNameFactModel))
+            return [nameof(HumanNameFactItem.LastName), nameof(HumanNameFactItem.FirstName), nameof(HumanNameFactItem.MiddleName)];
+
+        return [];
+    }
+
+    /// <summary>
+    /// Returns all non-empty values of a field in a single or list-based fact.
+    /// Repeated values are returned once (e.g. the same first name before and after marriage).
+    /// </summary>
+    private static IEnumerable<string> GetFactValues(string facts, string key, string field)
+    {
+        if (JObject.Parse(facts)[key] is not JObject fact)
+            return [];
+
+        var items = fact["Values"] is JArray list ? list.OfType<JObject>() : [fact];
+        return items.Select(x => x[field]?.ToString().Trim())
+                    .Where(x => !string.IsNullOrEmpty(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Returns the full path for the page's main photo.

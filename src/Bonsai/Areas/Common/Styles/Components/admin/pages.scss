@@ -51,6 +51,11 @@
     }
 }
 
+.autocomplete-suggestions.fact-suggestions .autocomplete-suggestion {
+    padding: $input-padding-y-sm $input-padding-x-sm;
+    font-size: $input-font-size-sm;
+}
+
 #editor-main-photo {
     .main-photo-wrapper {
         .main-photo {

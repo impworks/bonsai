@@ -71,6 +71,7 @@ public class HttpSmokeTests(AppHostFixture host) : IClassFixture<AppHostFixture>
         "/admin/help/markdown",
         "/admin/help/guidelines",
         "/admin/suggest/pages?query={title}",
+        "/admin/suggest/facts?query=a&factKey=Bio.Eyes&field=Value&pageId={pageId}",
         "/admin/pick/pages?query={title}",
         "/admin/pick/media",
     ];

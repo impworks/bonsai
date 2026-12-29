@@ -16,7 +16,7 @@
                                 <i class="fa fa-remove"></i>
                             </button>
                             <label>@Texts.Admin_Pages_Facts_StringValue</label>
-                            <input type="text" v-model="row.Value" class="form-control form-control-sm mr-2" />
+                            <fact-value-input v-model="row.Value" v-bind:fact-key="def.key"></fact-value-input>
                         </div>
                     </div>
                     <duration-picker v-model="row.Duration" size="sm" margin="2" />
