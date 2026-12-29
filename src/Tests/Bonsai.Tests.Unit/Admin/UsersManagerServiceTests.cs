@@ -249,6 +249,30 @@ public class UsersManagerServiceTests
     }
 
     [Fact]
+    public async Task User_without_a_role_is_listed_as_unvalidated()
+    {
+        await using var ts = await TestServices.CreateAsync(DbTemplate.Empty);
+        await ts.CreateUserAsync(UserRole.Admin, "boss@test.local");
+        // registration saves the user before assigning the role
+        var result = await ts.Get<UserManager<AppUser>>().CreateAsync(new AppUser
+        {
+            UserName = "newbie",
+            Email = "newbie@test.local",
+            FirstName = "New",
+            LastName = "Bie",
+            MiddleName = ""
+        });
+        Assert.True(result.Succeeded);
+        var svc = ts.Get<UsersManagerService>();
+
+        var all = await svc.GetUsersAsync(new UsersListRequestVM { OrderBy = "Email" });
+        Assert.Equal([UserRole.Admin, UserRole.Unvalidated], all.Items.Select(x => x.Role));
+
+        var unvalidated = await svc.GetUsersAsync(new UsersListRequestVM { Roles = [UserRole.Unvalidated] });
+        Assert.Equal("newbie@test.local", Assert.Single(unvalidated.Items).Email);
+    }
+
+    [Fact]
     public async Task Demo_mode_protects_the_default_admin()
     {
         await using var ts = await TestServices.CreateAsync(DbTemplate.Empty, configureConfig: c =>

@@ -299,7 +299,12 @@ public class UsersManagerService
                              .ToListAsync();
 
         foreach (var user in users)
-            user.Role = roles[userBindings[user.Id]];
+        {
+            // the role is assigned after the user is saved, so it can be missing for a moment (or forever, if that fails)
+            user.Role = userBindings.TryGetValue(user.Id, out var roleId)
+                ? roles[roleId]
+                : UserRole.Unvalidated;
+        }
 
         return users.AsQueryable();
     }
