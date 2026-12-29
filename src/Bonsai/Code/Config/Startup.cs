@@ -5,6 +5,7 @@ using JetBrains.Annotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -91,7 +92,9 @@ public partial class Startup
                x.MapMcp("/mcp/server")
                    .RequireAuthorization(policy =>
                        policy.AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
-                             .RequireAuthenticatedUser());
+                             .RequireAuthenticatedUser())
+                   // clients need the original 401 to re-authenticate, not the re-executed error page
+                   .WithMetadata(new SkipStatusCodePagesAttribute());
            });
     }
 

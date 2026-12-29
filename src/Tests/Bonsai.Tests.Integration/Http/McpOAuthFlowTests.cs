@@ -29,6 +29,11 @@ public class McpOAuthFlowTests(AppHostFixture host) : IClassFixture<AppHostFixtu
     private const string Scopes = "openid profile email mcp offline_access";
 
     /// <summary>
+    /// RFC 8707 resource indicator: MCP clients send it with every authorization and token request.
+    /// </summary>
+    private const string Resource = "https://localhost/mcp/server";
+
+    /// <summary>
     /// JSON-RPC initialize request of an MCP client.
     /// </summary>
     private const string InitializeRequest = """
@@ -75,6 +80,7 @@ public class McpOAuthFlowTests(AppHostFixture host) : IClassFixture<AppHostFixtu
             ["redirect_uri"] = RedirectUri,
             ["scope"] = Scopes,
             ["state"] = state,
+            ["resource"] = Resource,
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256"
         });
@@ -96,6 +102,7 @@ public class McpOAuthFlowTests(AppHostFixture host) : IClassFixture<AppHostFixtu
             ["code"] = code,
             ["redirect_uri"] = RedirectUri,
             ["code_verifier"] = verifier,
+            ["resource"] = Resource,
             ["client_id"] = clientId,
             ["client_secret"] = clientSecret
         }, ct);
@@ -114,6 +121,7 @@ public class McpOAuthFlowTests(AppHostFixture host) : IClassFixture<AppHostFixtu
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
+            ["resource"] = Resource,
             ["client_id"] = clientId,
             ["client_secret"] = clientSecret
         }, ct);
@@ -197,9 +205,8 @@ public class McpOAuthFlowTests(AppHostFixture host) : IClassFixture<AppHostFixtu
         var response = await SendInitializeAsync(anon, token, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
 
-        // the 401 challenge is currently re-executed as /error/401 by the status code pages,
-        // which has no route, so the client sees 404
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.NotFound });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(response.Headers.WwwAuthenticate, x => x.Scheme == "Bearer");
         Assert.DoesNotContain("Bonsai Family Wiki", body);
     }
 
